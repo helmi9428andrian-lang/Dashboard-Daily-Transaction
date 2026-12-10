@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { ArrowLeft, ChevronRight, Pencil } from 'lucide-react';
 import type { DaySummary, PeriodRange, Transaction } from '../types/finance';
 import {
   type BreakdownMode,
@@ -15,10 +16,7 @@ import {
   lastDayOfMonth,
   MONTH_NAMES,
 } from '../utils/format';
-
-/* -------------------------------------------------------------------------- */
-/* Shared Smooth Curve Helper (Monotone-clamped Bezier, never dips < baseline)*/
-/* -------------------------------------------------------------------------- */
+import { getWorthfulCategoryMeta, WORTHFUL_SPRING } from './WorthfulPrimitives';
 
 function buildSmoothLinePath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return '';
@@ -40,7 +38,6 @@ function buildSmoothLinePath(points: { x: number; y: number }[]): string {
     const cp2x = p2.x - (p3.x - p1.x) * tension;
     let cp2y = p2.y - (p3.y - p1.y) * tension;
 
-    // Clamp control point Y between neighboring points to prevent false overshoot
     const minY = Math.min(p1.y, p2.y);
     const maxY = Math.max(p1.y, p2.y);
     cp1y = Math.max(minY, Math.min(maxY, cp1y));
@@ -253,10 +250,15 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
   };
 
   return (
-    <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={WORTHFUL_SPRING}
+      className="bento-card p-5 sm:p-6"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-neutral-950 dark:text-white">
             Arus Kas{' '}
             {granularity === 'daily'
               ? 'Harian'
@@ -265,68 +267,88 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                 : 'Bulanan'}
             {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Arahkan kursor ke titik grafik untuk detail; klik titik untuk membuka buku kas.
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+            Arahkan kursor atau geser grafik untuk melihat detail harian; klik titik untuk membuka buku kas.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800">
+          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
             {(
               [
                 ['daily', 'Harian'],
                 ['weekly', 'Mingguan'],
                 ['monthly', 'Bulanan'],
               ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setGranularity(k);
-                  setHoverIdx(null);
-                }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  granularity === k
-                    ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+            ).map(([k, lbl]) => {
+              const act = granularity === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    setGranularity(k);
+                    setHoverIdx(null);
+                  }}
+                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    act
+                      ? 'text-neutral-950 dark:text-white'
+                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {act && (
+                    <motion.span
+                      layoutId={`worthful-cashflow-gran-${uid}`}
+                      transition={WORTHFUL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{lbl}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800">
+          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
             {(
               [
                 ['both', 'Semua'],
                 ['expense', 'Keluar'],
                 ['income', 'Masuk'],
               ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setFlowMode(k)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  flowMode === k
-                    ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+            ).map(([k, lbl]) => {
+              const act = flowMode === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setFlowMode(k)}
+                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    act
+                      ? 'text-neutral-950 dark:text-white'
+                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {act && (
+                    <motion.span
+                      layoutId={`worthful-cashflow-flow-${uid}`}
+                      transition={WORTHFUL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{lbl}</span>
+                </button>
+              );
+            })}
           </div>
 
           {granularity === 'daily' && flowMode !== 'income' && (
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap shrink-0 ml-1">
+            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer select-none whitespace-nowrap shrink-0 ml-1">
               <input
                 type="checkbox"
                 checked={showMA}
                 onChange={(e) => setShowMA(e.target.checked)}
-                className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+                className="w-3.5 h-3.5 rounded border-neutral-300 dark:border-neutral-600 text-neutral-900 focus:ring-neutral-900"
               />
               <span>Rata-rata 7h</span>
             </label>
@@ -335,7 +357,7 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
       </div>
 
       {buckets.length === 0 ? (
-        <div className="h-52 flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+        <div className="h-52 flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
           Tidak ada transaksi yang cocok dengan filter grafik pada periode ini.
         </div>
       ) : (
@@ -367,7 +389,7 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                     x2={W - R}
                     y1={yy}
                     y2={yy}
-                    className="stroke-slate-200/80 dark:stroke-slate-800"
+                    className="stroke-neutral-200/80 dark:stroke-white/[0.07]"
                     strokeWidth={1}
                     strokeDasharray={g > 0 ? '2 3' : undefined}
                   />
@@ -376,7 +398,7 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                     y={yy + 4}
                     textAnchor="end"
                     fontSize={11}
-                    className="fill-slate-400 dark:fill-slate-500 font-mono-num"
+                    className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
                   >
                     {formatCompactRp(v)}
                   </text>
@@ -391,36 +413,56 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                 y={H - 6}
                 textAnchor={m.idx === 0 ? 'start' : m.idx === n - 1 ? 'end' : 'middle'}
                 fontSize={11}
-                className="fill-slate-500 dark:fill-slate-400"
+                className="fill-neutral-500 dark:fill-neutral-400"
               >
                 {m.label}
               </text>
             ))}
 
-            {/* Soft gradient areas */}
             {flowMode !== 'expense' && incomeAreaPath && (
-              <path d={incomeAreaPath} fill={`url(#incGrad-${uid})`} />
+              <motion.path
+                key={`incArea-${granularity}-${n}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35 }}
+                d={incomeAreaPath}
+                fill={`url(#incGrad-${uid})`}
+              />
             )}
             {flowMode !== 'income' && expenseAreaPath && (
-              <path d={expenseAreaPath} fill={`url(#expGrad-${uid})`} />
+              <motion.path
+                key={`expArea-${granularity}-${n}`}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.35 }}
+                d={expenseAreaPath}
+                fill={`url(#expGrad-${uid})`}
+              />
             )}
 
-            {/* Smooth curves */}
             {flowMode !== 'expense' && (
-              <path
+              <motion.path
+                key={`incLine-${granularity}-${n}`}
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                 d={incomeLinePath}
                 fill="none"
                 stroke="#10B981"
-                strokeWidth={2}
+                strokeWidth={2.2}
                 strokeLinecap="round"
               />
             )}
             {flowMode !== 'income' && (
-              <path
+              <motion.path
+                key={`expLine-${granularity}-${n}`}
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                 d={expenseLinePath}
                 fill="none"
                 stroke="#F43F5E"
-                strokeWidth={2}
+                strokeWidth={2.2}
                 strokeLinecap="round"
               />
             )}
@@ -428,14 +470,13 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
               <path
                 d={maLinePath}
                 fill="none"
-                stroke="#4F46E5"
-                strokeWidth={2.2}
+                stroke="#6366F1"
+                strokeWidth={2}
                 strokeDasharray="5 4"
                 strokeLinecap="round"
               />
             )}
 
-            {/* Hover crosshair & halo focus points */}
             {hoverIdx !== null && activeBucket && (
               <g>
                 <line
@@ -443,32 +484,32 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                   x2={X(hoverIdx)}
                   y1={T}
                   y2={baseY}
-                  className="stroke-indigo-400/70 dark:stroke-indigo-400/50"
+                  className="stroke-neutral-400/70 dark:stroke-white/30"
                   strokeDasharray="3 3"
                   strokeWidth={1.25}
                 />
                 {flowMode !== 'expense' && (
                   <g>
-                    <circle cx={X(hoverIdx)} cy={Y(activeBucket.i)} r={9} fill="#10B981" fillOpacity={0.18} />
+                    <circle cx={X(hoverIdx)} cy={Y(activeBucket.i)} r={9} fill="#10B981" fillOpacity={0.2} />
                     <circle
                       cx={X(hoverIdx)}
                       cy={Y(activeBucket.i)}
                       r={4.5}
                       fill="#10B981"
-                      className="stroke-white dark:stroke-[#131929]"
+                      className="stroke-white dark:stroke-[#121215]"
                       strokeWidth={2}
                     />
                   </g>
                 )}
                 {flowMode !== 'income' && (
                   <g>
-                    <circle cx={X(hoverIdx)} cy={Y(activeBucket.e)} r={9} fill="#F43F5E" fillOpacity={0.18} />
+                    <circle cx={X(hoverIdx)} cy={Y(activeBucket.e)} r={9} fill="#F43F5E" fillOpacity={0.2} />
                     <circle
                       cx={X(hoverIdx)}
                       cy={Y(activeBucket.e)}
                       r={4.5}
                       fill="#F43F5E"
-                      className="stroke-white dark:stroke-[#131929]"
+                      className="stroke-white dark:stroke-[#121215]"
                       strokeWidth={2}
                     />
                   </g>
@@ -478,8 +519,8 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                     cx={X(hoverIdx)}
                     cy={Y(maValues[hoverIdx])}
                     r={4}
-                    fill="#4F46E5"
-                    className="stroke-white dark:stroke-[#131929]"
+                    fill="#6366F1"
+                    className="stroke-white dark:stroke-[#121215]"
                     strokeWidth={1.8}
                   />
                 )}
@@ -501,20 +542,19 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
             />
           </svg>
 
-          {/* Floating Glass Tooltip Card */}
           {hoverIdx !== null && activeBucket && (
             <div
-              className="pointer-events-none absolute top-2 z-20 w-56 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md p-3 shadow-xl shadow-slate-900/10 dark:shadow-black/50 transition-all duration-75"
+              className="pointer-events-none absolute top-2 z-20 w-56 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-3 shadow-2xl transition-all duration-75"
               style={{
                 left: hoverXPct > 62 ? undefined : `calc(${Math.min(72, Math.max(8, hoverXPct))}% + 12px)`,
                 right: hoverXPct > 62 ? `calc(${Math.min(72, Math.max(8, 100 - hoverXPct))}% + 12px)` : undefined,
               }}
             >
-              <div className="flex items-baseline justify-between gap-2 pb-2 mb-2 border-b border-slate-100 dark:border-slate-800">
-                <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+              <div className="flex items-baseline justify-between gap-2 pb-2 mb-2 border-b border-black/[0.06] dark:border-white/[0.08]">
+                <span className="text-xs font-bold text-neutral-950 dark:text-white truncate">
                   {activeBucket.tooltipLabel}
                 </span>
-                <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
+                <span className="text-[11px] text-neutral-400 tabular-nums shrink-0">
                   {activeBucket.n} tx
                 </span>
               </div>
@@ -522,7 +562,7 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
               <div className="space-y-1.5 text-xs">
                 {flowMode !== 'expense' && (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                       <span className="w-2 h-2 rounded-xs bg-emerald-500 shrink-0" />
                       Pemasukan
                     </span>
@@ -534,7 +574,7 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
 
                 {flowMode !== 'income' && (
                   <div className="flex items-center justify-between gap-3">
-                    <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                       <span className="w-2 h-2 rounded-xs bg-rose-500 shrink-0" />
                       Pengeluaran
                     </span>
@@ -545,8 +585,8 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                 )}
 
                 {flowMode === 'both' && (
-                  <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                    <span className="text-slate-500 dark:text-slate-400">Selisih</span>
+                  <div className="flex items-center justify-between gap-3 pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                    <span className="text-neutral-500 dark:text-neutral-400">Selisih</span>
                     <span
                       className={`font-mono-num tabular-nums font-bold ${
                         activeBucket.i - activeBucket.e >= 0
@@ -558,25 +598,13 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
                     </span>
                   </div>
                 )}
-
-                {granularity === 'daily' && flowMode !== 'income' && showMA && (
-                  <div className="flex items-center justify-between gap-3 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                      <span className="w-2 h-0.5 bg-indigo-600 shrink-0" />
-                      Rata-rata 7h
-                    </span>
-                    <span className="font-mono-num tabular-nums text-indigo-600 dark:text-indigo-400 font-medium">
-                      {formatRp(maValues[hoverIdx])}
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           )}
         </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-5 text-xs text-slate-600 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center gap-5 text-xs text-neutral-600 dark:text-neutral-400">
         {flowMode !== 'expense' && (
           <span className="inline-flex items-center gap-2">
             <span className="w-3 h-0.5 bg-emerald-500 inline-block" aria-hidden="true" />
@@ -591,17 +619,17 @@ export const DailyCashflowChart: React.FC<DailyCashflowChartProps> = ({
         )}
         {granularity === 'daily' && flowMode !== 'income' && showMA && (
           <span className="inline-flex items-center gap-2">
-            <span className="w-3 h-0.5 border-t-2 border-dashed border-indigo-600 inline-block" aria-hidden="true" />
+            <span className="w-3 h-0.5 border-t-2 border-dashed border-indigo-500 inline-block" aria-hidden="true" />
             Rata-rata 7 hari (Pengeluaran)
           </span>
         )}
       </div>
-    </section>
+    </motion.section>
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/* 2. Customizable Breakdown Donut Card (Percent / Nominal, Account, Drill)   */
+/* 2. Customizable Breakdown Donut Card (Animated Stroke & Progress Bars)     */
 /* -------------------------------------------------------------------------- */
 
 interface BreakdownDonutCardProps {
@@ -609,6 +637,7 @@ interface BreakdownDonutCardProps {
   rows: Transaction[];
   type: 0 | 1;
   globalAccountFilter?: string;
+  onEditTransaction?: (tx: Transaction) => void;
 }
 
 type ValueDisplayMode = 'rp' | 'pct';
@@ -619,13 +648,22 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
   rows,
   type,
   globalAccountFilter = '',
+  onEditTransaction,
 }) => {
+  const uid = useId().replace(/:/g, '');
   const [mode, setMode] = useState<BreakdownMode>('cat');
   const [valueMode, setValueMode] = useState<ValueDisplayMode>('pct');
   const [localAccount, setLocalAccount] = useState<string>('');
-  const [drillCategory, setDrillCategory] = useState<string>('');
+  const [selectedGroup, setSelectedGroup] = useState<{
+    kind: BreakdownMode;
+    label: string;
+    color: string;
+  } | null>(null);
+  const [subFilter, setSubFilter] = useState<string>('');
+  const [sortOrder, setSortOrder] = useState<'newest' | 'largest'>('newest');
   const [sliceLimit, setSliceLimit] = useState<SliceLimit>(8);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredSubIdx, setHoveredSubIdx] = useState<number | null>(null);
 
   const availableAccounts = useMemo(() => {
     const set = new Set<string>();
@@ -637,19 +675,30 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
 
   const effectiveAccount = globalAccountFilter || localAccount;
 
-  const scopedRows = useMemo(() => {
+  const accountScopedRows = useMemo(() => {
     return rows.filter((r) => {
       if (r.type !== type) return false;
       if (effectiveAccount && r.account !== effectiveAccount) return false;
-      if (drillCategory && (r.category || 'Tanpa kategori') !== drillCategory) return false;
       return true;
     });
-  }, [rows, type, effectiveAccount, drillCategory]);
+  }, [rows, type, effectiveAccount]);
 
-  const activeMode: BreakdownMode = drillCategory ? 'sub' : mode;
+  const countByLabel = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of accountScopedRows) {
+      const key =
+        mode === 'cat'
+          ? r.category || 'Tanpa kategori'
+          : mode === 'sub'
+            ? r.subcategory || r.category || 'Lainnya'
+            : r.account || 'Tanpa akun';
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  }, [accountScopedRows, mode]);
 
   const { entries, total } = useMemo(() => {
-    const grouped = groupBreakdown(scopedRows, type, activeMode);
+    const grouped = groupBreakdown(accountScopedRows, type, mode);
     const keys = Object.keys(grouped).sort((a, b) => grouped[b] - grouped[a]);
     let tot = 0;
     keys.forEach((k) => {
@@ -664,55 +713,133 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
     const rest = keys.slice(sliceLimit - 1).reduce((acc, k) => acc + grouped[k], 0);
     if (rest > 0) topN.push(['Lainnya', rest]);
     return { entries: topN, total: tot };
-  }, [scopedRows, type, activeMode, sliceLimit]);
+  }, [accountScopedRows, type, mode, sliceLimit]);
+
+  // Transactions inside the selected category/subcategory/account
+  const selectedTransactions = useMemo(() => {
+    if (!selectedGroup) return [];
+    return accountScopedRows.filter((r) => {
+      const match =
+        selectedGroup.kind === 'cat'
+          ? (r.category || 'Tanpa kategori') === selectedGroup.label
+          : selectedGroup.kind === 'sub'
+            ? (r.subcategory || r.category || 'Lainnya') === selectedGroup.label
+            : (r.account || 'Tanpa akun') === selectedGroup.label;
+      return match;
+    });
+  }, [accountScopedRows, selectedGroup]);
+
+  const drillBreakdown = useMemo(() => {
+    if (!selectedGroup || selectedGroup.kind === 'sub') {
+      return { items: [] as { name: string; sum: number; count: number }[], hasGraph: false, total: 0 };
+    }
+
+    const isCatMode = selectedGroup.kind === 'cat';
+    const hasNamedSub = isCatMode
+      ? selectedTransactions.some((tx) => Boolean(tx.subcategory?.trim()))
+      : selectedTransactions.length > 0;
+
+    if (!hasNamedSub) {
+      return { items: [] as { name: string; sum: number; count: number }[], hasGraph: false, total: 0 };
+    }
+
+    const map = new Map<string, { sum: number; count: number }>();
+    let sumAll = 0;
+    for (const tx of selectedTransactions) {
+      const key = isCatMode
+        ? tx.subcategory?.trim() || 'Tanpa subkategori'
+        : tx.category?.trim() || 'Tanpa kategori';
+      const cur = map.get(key) || { sum: 0, count: 0 };
+      cur.sum += tx.amount;
+      cur.count += 1;
+      sumAll += tx.amount;
+      map.set(key, cur);
+    }
+
+    const items = Array.from(map.entries())
+      .map(([name, v]) => ({ name, ...v }))
+      .sort((a, b) => b.sum - a.sum);
+
+    return { items, hasGraph: items.length > 0 && sumAll > 0, total: sumAll };
+  }, [selectedGroup, selectedTransactions]);
+
+  const visibleDetailTx = useMemo(() => {
+    const isCatMode = selectedGroup?.kind === 'cat';
+    const filtered = subFilter
+      ? selectedTransactions.filter((tx) => {
+          const key = isCatMode
+            ? tx.subcategory?.trim() || 'Tanpa subkategori'
+            : tx.category?.trim() || 'Tanpa kategori';
+          return key === subFilter;
+        })
+      : selectedTransactions;
+    return [...filtered].sort((a, b) => {
+      if (sortOrder === 'largest') return b.amount - a.amount;
+      const ka = `${a.date}${a.time || '00:00'}`;
+      const kb = `${b.date}${b.time || '00:00'}`;
+      return kb.localeCompare(ka);
+    });
+  }, [selectedGroup, selectedTransactions, subFilter, sortOrder]);
+
+  const visibleDetailSum = useMemo(
+    () => visibleDetailTx.reduce((s, t) => s + t.amount, 0),
+    [visibleDetailTx]
+  );
 
   const C = 2 * Math.PI * 42;
   let offsetAcc = 0;
 
-  const formatMetric = (val: number) => {
-    const pct = total > 0 ? (val / total) * 100 : 0;
+  const formatMetric = (val: number, baseTotal = total) => {
+    const pct = baseTotal > 0 ? (val / baseTotal) * 100 : 0;
     return valueMode === 'pct'
       ? `${pct.toFixed(1).replace('.', ',')}%`
       : formatCompactRp(val);
   };
 
-  const handleRowOrSliceClick = (label: string) => {
-    if (activeMode === 'cat' && label !== 'Lainnya' && !drillCategory) {
-      setDrillCategory(label);
-      setHoveredIdx(null);
-    }
+  const handleRowOrSliceClick = (label: string, color: string) => {
+    if (label === 'Lainnya') return;
+    setSelectedGroup({ kind: mode, label, color });
+    setSubFilter('');
+    setHoveredIdx(null);
+    setHoveredSubIdx(null);
   };
 
   const hoveredEntry = hoveredIdx !== null && entries[hoveredIdx] ? entries[hoveredIdx] : null;
   const hoveredColor =
-    hoveredIdx !== null ? CHART_PALETTE[hoveredIdx % CHART_PALETTE.length] : '#4F46E5';
+    hoveredIdx !== null ? CHART_PALETTE[hoveredIdx % CHART_PALETTE.length] : '#10B981';
 
   return (
-    <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col">
-      {/* Row 1: Title + Nominal/Percent toggle */}
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={WORTHFUL_SPRING}
+      className="bento-card p-5 sm:p-6 flex flex-col"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="min-w-0">
-          <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
+          <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
             {title}
             {effectiveAccount ? ` · ${effectiveAccount}` : ''}
           </h2>
-          {drillCategory && (
+          {selectedGroup && (
             <button
               type="button"
               onClick={() => {
-                setDrillCategory('');
+                setSelectedGroup(null);
+                setSubFilter('');
                 setHoveredIdx(null);
+                setHoveredSubIdx(null);
               }}
-              className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:text-neutral-950 dark:hover:text-white"
             >
-              <ArrowLeft className="w-3 h-3" />
-              Semua kategori (subkategori: {drillCategory})
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke semua {mode === 'cat' ? 'kategori' : mode === 'sub' ? 'subkategori' : 'akun'}</span>
             </button>
           )}
         </div>
 
         <div
-          className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800 shrink-0"
+          className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] shrink-0"
           role="group"
           aria-label="Format tampilan nilai"
         >
@@ -721,62 +848,83 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
               ['pct', '% Persen'],
               ['rp', 'Rp Nominal'],
             ] as const
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setValueMode(k)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                valueMode === k
-                  ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
+          ).map(([k, lbl]) => {
+            const act = valueMode === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setValueMode(k)}
+                className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  act
+                    ? 'text-neutral-950 dark:text-white'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {act && (
+                  <motion.span
+                    layoutId={`worthful-donut-val-${uid}`}
+                    transition={WORTHFUL_SPRING}
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{lbl}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Row 2: Grouping + Local Account Filter + Limit */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-black/[0.05] dark:border-white/[0.07]">
+        <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
           {(
             [
               ['cat', 'Kategori'],
               ['sub', 'Subkategori'],
               ['acc', 'Akun'],
             ] as const
-          ).map(([m, lbl]) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => {
-                setDrillCategory('');
-                setMode(m);
-                setHoveredIdx(null);
-              }}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                activeMode === m
-                  ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
+          ).map(([m, lbl]) => {
+            const act = mode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setSelectedGroup(null);
+                  setSubFilter('');
+                  setMode(m);
+                  setHoveredIdx(null);
+                }}
+                className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  act
+                    ? 'text-neutral-950 dark:text-white'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {act && (
+                  <motion.span
+                    layoutId={`worthful-donut-mode-${uid}`}
+                    transition={WORTHFUL_SPRING}
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{lbl}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2">
-          {!globalAccountFilter && activeMode !== 'acc' && (
+          {!globalAccountFilter && mode !== 'acc' && (
             <select
               aria-label={`Filter akun untuk ${title}`}
               value={localAccount}
               onChange={(e) => {
                 setLocalAccount(e.target.value);
+                setSelectedGroup(null);
                 setHoveredIdx(null);
               }}
-              className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2 py-1 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
             >
               <option value="">Semua Akun</option>
               {availableAccounts.map((acc) => (
@@ -787,193 +935,602 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
             </select>
           )}
 
-          <select
-            aria-label={`Jumlah item ${title}`}
-            value={sliceLimit}
-            onChange={(e) => setSliceLimit(Number(e.target.value) as SliceLimit)}
-            className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2 py-1 text-xs font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-          >
-            <option value={5}>Top 5</option>
-            <option value={8}>Top 8</option>
-            <option value={999}>Semua</option>
-          </select>
+          {!selectedGroup && (
+            <select
+              aria-label={`Jumlah item ${title}`}
+              value={sliceLimit}
+              onChange={(e) => setSliceLimit(Number(e.target.value) as SliceLimit)}
+              className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
+            >
+              <option value={5}>Top 5</option>
+              <option value={8}>Top 8</option>
+              <option value={999}>Semua</option>
+            </select>
+          )}
         </div>
       </div>
 
       {total === 0 ? (
-        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
           Tidak ada data untuk filter ini pada periode terpilih.
         </div>
       ) : (
-        <div className="flex flex-col sm:flex-row items-center gap-6">
-          <div className="relative w-44 h-44 shrink-0">
-            <svg viewBox="0 0 120 120" className="w-full h-full select-none" role="img" aria-label={title}>
-              {/* Subtle base ring */}
-              <circle
-                cx={60}
-                cy={60}
-                r={42}
-                fill="none"
-                className="stroke-slate-100 dark:stroke-slate-800/60"
-                strokeWidth={16}
-              />
-              {entries.map(([label, value], i) => {
-                const len = (value / total) * C;
-                const dash = Math.max(len - 1.1, 0);
-                const strokeOffset = -offsetAcc;
-                offsetAcc += len;
-                const isHover = hoveredIdx === i;
-                const dimmed = hoveredIdx !== null && !isHover;
+        <AnimatePresence mode="wait">
+          {selectedGroup ? (
+            <motion.div
+              key={`detail-${selectedGroup.kind}-${selectedGroup.label}`}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="space-y-3.5"
+            >
+              {/* Category Header Banner */}
+              {(() => {
+                const { Icon, box } = getWorthfulCategoryMeta(selectedGroup.label, type);
+                const groupSum = selectedTransactions.reduce((s, t) => s + t.amount, 0);
+                const sharePct = total > 0 ? (groupSum / total) * 100 : 0;
+                return (
+                  <div className="rounded-2xl bg-neutral-100/80 dark:bg-white/[0.05] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${box}`}
+                      >
+                        <Icon className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-extrabold text-neutral-950 dark:text-white truncate">
+                          {selectedGroup.label}
+                        </div>
+                        <div className="text-xs text-neutral-500 dark:text-neutral-400 font-mono-num tabular-nums">
+                          {selectedTransactions.length} transaksi ·{' '}
+                          {sharePct.toFixed(1).replace('.', ',')}% dari total
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right ml-auto">
+                      <div
+                        className={`text-base font-extrabold font-mono-num tabular-nums ${
+                          type === 1
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {type === 1 ? '+' : '−'}
+                        {formatRp(visibleDetailSum)}
+                      </div>
+                      <div className="inline-flex items-center gap-1 mt-1">
+                        {(['newest', 'largest'] as const).map((sKey) => (
+                          <button
+                            key={sKey}
+                            type="button"
+                            onClick={() => setSortOrder(sKey)}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              sortOrder === sKey
+                                ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
+                                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                            }`}
+                          >
+                            {sKey === 'newest' ? 'Terbaru' : 'Terbesar'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Subcategory / Account-Category Donut + Progress Bar Graph */}
+              {drillBreakdown.hasGraph && (() => {
+                const subTotal = drillBreakdown.total;
+                const subItems = drillBreakdown.items;
+                const activeSubEntry =
+                  hoveredSubIdx !== null && subItems[hoveredSubIdx]
+                    ? { item: subItems[hoveredSubIdx], idx: hoveredSubIdx }
+                    : subFilter
+                      ? (() => {
+                          const foundIdx = subItems.findIndex((x) => x.name === subFilter);
+                          return foundIdx >= 0 ? { item: subItems[foundIdx], idx: foundIdx } : null;
+                        })()
+                      : null;
+                let subOffsetAcc = 0;
 
                 return (
+                  <div className="rounded-2xl border border-black/[0.05] dark:border-white/[0.07] bg-neutral-50/60 dark:bg-white/[0.02] p-3.5 sm:p-4">
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                        {selectedGroup.kind === 'cat'
+                          ? `Grafik Subkategori · ${selectedGroup.label}`
+                          : `Grafik Kategori · ${selectedGroup.label}`}
+                      </span>
+                      {subFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setSubFilter('')}
+                          className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200 hover:text-neutral-950 dark:hover:text-white underline underline-offset-2"
+                        >
+                          Tampilkan semua
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
+                      <div className="relative w-36 h-36 shrink-0">
+                        <svg
+                          viewBox="0 0 120 120"
+                          className="w-full h-full select-none"
+                          role="img"
+                          aria-label={`Grafik rincian ${selectedGroup.label}`}
+                        >
+                          <circle
+                            cx={60}
+                            cy={60}
+                            r={42}
+                            fill="none"
+                            className="stroke-neutral-200/70 dark:stroke-white/[0.06]"
+                            strokeWidth={16}
+                          />
+                          {subItems.map((sc, i) => {
+                            const len = (sc.sum / subTotal) * C;
+                            const dash = Math.max(len - 1.2, 0);
+                            const strokeOffset = -subOffsetAcc;
+                            subOffsetAcc += len;
+                            const isSelected = subFilter === sc.name;
+                            const isHover = hoveredSubIdx === i;
+                            const hasHighlight = hoveredSubIdx !== null || subFilter !== '';
+                            const dimmed = hasHighlight && !isHover && !isSelected;
+                            const color = CHART_PALETTE[i % CHART_PALETTE.length];
+
+                            return (
+                              <motion.circle
+                                key={`${selectedGroup.label}-sub-${sc.name}-${subTotal}`}
+                                cx={60}
+                                cy={60}
+                                r={42}
+                                fill="none"
+                                stroke={color}
+                                strokeWidth={isHover || isSelected ? 20 : 16}
+                                strokeOpacity={dimmed ? 0.28 : 1}
+                                initial={{ strokeDasharray: `0 ${C}` }}
+                                animate={{ strokeDasharray: `${dash} ${C - dash}` }}
+                                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                                strokeDashoffset={strokeOffset}
+                                transform="rotate(-90 60 60)"
+                                className="cursor-pointer transition-[stroke-width,stroke-opacity] duration-150"
+                                onMouseEnter={() => setHoveredSubIdx(i)}
+                                onMouseLeave={() => setHoveredSubIdx(null)}
+                                onClick={() =>
+                                  setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
+                                }
+                              />
+                            );
+                          })}
+
+                          <text
+                            x={60}
+                            y={54}
+                            textAnchor="middle"
+                            fontSize={7.8}
+                            className="fill-neutral-400 dark:fill-neutral-500"
+                          >
+                            {activeSubEntry
+                              ? activeSubEntry.item.name.slice(0, 14)
+                              : `${subItems.length} ${selectedGroup.kind === 'cat' ? 'sub' : 'kat'}`}
+                          </text>
+                          <text
+                            x={60}
+                            y={68}
+                            textAnchor="middle"
+                            fontSize={10.5}
+                            fontWeight={700}
+                            className="fill-neutral-950 dark:fill-white font-mono-num"
+                          >
+                            {activeSubEntry
+                              ? formatMetric(activeSubEntry.item.sum, subTotal)
+                              : formatCompactRp(subTotal)}
+                          </text>
+                        </svg>
+
+                        {hoveredSubIdx !== null && subItems[hoveredSubIdx] && (
+                          <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl px-3 py-2 shadow-2xl">
+                            <div className="flex items-center gap-2 text-xs">
+                              <span
+                                className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                style={{
+                                  backgroundColor:
+                                    CHART_PALETTE[hoveredSubIdx % CHART_PALETTE.length],
+                                }}
+                              />
+                              <span className="font-bold text-neutral-950 dark:text-white">
+                                {subItems[hoveredSubIdx].name}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex items-baseline gap-2 text-xs font-mono-num tabular-nums">
+                              <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                                {formatRp(subItems[hoveredSubIdx].sum)}
+                              </span>
+                              <span className="text-neutral-500 dark:text-neutral-400">
+                                ({((subItems[hoveredSubIdx].sum / subTotal) * 100)
+                                  .toFixed(1)
+                                  .replace('.', ',')}
+                                %)
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex-1 w-full space-y-1.5 max-h-[176px] overflow-y-auto pr-1">
+                        {subItems.map((sc, i) => {
+                          const pct = subTotal > 0 ? (sc.sum / subTotal) * 100 : 0;
+                          const pctLabel = `${pct.toFixed(1).replace('.', ',')}%`;
+                          const color = CHART_PALETTE[i % CHART_PALETTE.length];
+                          const isSelected = subFilter === sc.name;
+                          const isHover = hoveredSubIdx === i;
+
+                          return (
+                            <button
+                              key={sc.name}
+                              type="button"
+                              onMouseEnter={() => setHoveredSubIdx(i)}
+                              onMouseLeave={() => setHoveredSubIdx(null)}
+                              onClick={() =>
+                                setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
+                              }
+                              className={`w-full text-left py-1.5 px-2.5 rounded-xl transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-neutral-950/[0.07] dark:bg-white/[0.11] ring-1 ring-neutral-950/15 dark:ring-white/20'
+                                  : isHover
+                                    ? 'bg-neutral-100/95 dark:bg-white/[0.07]'
+                                    : 'hover:bg-neutral-100/70 dark:hover:bg-white/[0.04]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                    style={{ backgroundColor: color }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100 truncate">
+                                    {sc.name}
+                                  </span>
+                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums shrink-0">
+                                    ({sc.count})
+                                  </span>
+                                </div>
+
+                                <span className="text-[11px] font-mono-num tabular-nums whitespace-nowrap shrink-0">
+                                  {valueMode === 'pct' ? (
+                                    <>
+                                      <strong className="font-bold text-neutral-950 dark:text-white">
+                                        {pctLabel}
+                                      </strong>
+                                      <span className="text-neutral-400 dark:text-neutral-500 ml-1">
+                                        · {formatCompactRp(sc.sum)}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <strong className="font-bold text-neutral-950 dark:text-white">
+                                        {formatCompactRp(sc.sum)}
+                                      </strong>
+                                      <span className="text-neutral-400 dark:text-neutral-500 ml-1">
+                                        · {pctLabel}
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+
+                              <div className="mt-1 h-1.5 w-full rounded-full bg-neutral-200/70 dark:bg-white/[0.07] overflow-hidden">
+                                <motion.div
+                                  initial={{ width: 0 }}
+                                  animate={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
+                                  transition={WORTHFUL_SPRING}
+                                  className="h-full rounded-full"
+                                  style={{ backgroundColor: color }}
+                                />
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Worthful Transaction Summary Header + List Below Graph */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                      Ringkasan Transaksi
+                      {subFilter ? ` · ${subFilter}` : ''}
+                    </span>
+                    <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums">
+                      ({visibleDetailTx.length})
+                    </span>
+                  </div>
+                  <span
+                    className={`text-xs font-extrabold font-mono-num tabular-nums ${
+                      type === 1
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {type === 1 ? '+' : '−'}
+                    {formatRp(visibleDetailSum)}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
+                  {visibleDetailTx.map((tx) => {
+                    const { Icon, box } = getWorthfulCategoryMeta(tx.category, tx.type);
+                    const headline = tx.subcategory?.trim() || tx.note?.trim() || tx.category;
+                    return (
+                      <div
+                        key={tx.id}
+                        className="rounded-2xl bg-neutral-50/90 dark:bg-white/[0.03] hover:bg-neutral-100/90 dark:hover:bg-white/[0.06] px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${box}`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                              {headline}
+                            </div>
+                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                              {formatDateLabel(tx.date)} · {tx.account}
+                              {tx.note && tx.note !== headline ? ` · ${tx.note}` : ''}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-xs font-extrabold font-mono-num tabular-nums ${
+                              tx.type === 1
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {tx.type === 1 ? '+' : '−'}
+                            {formatRp(tx.amount)}
+                          </span>
+                          {onEditTransaction && (
+                            <button
+                              type="button"
+                              onClick={() => onEditTransaction(tx)}
+                              aria-label="Edit transaksi"
+                              className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div
+              key="donut-overview"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="flex flex-col sm:flex-row items-center gap-6"
+            >
+              <div className="relative w-44 h-44 shrink-0">
+                <svg
+                  viewBox="0 0 120 120"
+                  className="w-full h-full select-none"
+                  role="img"
+                  aria-label={title}
+                >
                   <circle
-                    key={label}
                     cx={60}
                     cy={60}
                     r={42}
                     fill="none"
-                    stroke={CHART_PALETTE[i % CHART_PALETTE.length]}
-                    strokeWidth={isHover ? 20 : 16}
-                    strokeOpacity={dimmed ? 0.32 : 1}
-                    strokeDasharray={`${dash} ${C - dash}`}
-                    strokeDashoffset={strokeOffset}
-                    transform="rotate(-90 60 60)"
-                    className="transition-all duration-150 cursor-pointer"
-                    onMouseEnter={() => setHoveredIdx(i)}
-                    onMouseLeave={() => setHoveredIdx(null)}
-                    onClick={() => handleRowOrSliceClick(label)}
+                    className="stroke-neutral-100 dark:stroke-white/[0.06]"
+                    strokeWidth={16}
                   />
-                );
-              })}
+                  {entries.map(([label, value], i) => {
+                    const len = (value / total) * C;
+                    const dash = Math.max(len - 1.2, 0);
+                    const strokeOffset = -offsetAcc;
+                    offsetAcc += len;
+                    const isHover = hoveredIdx === i;
+                    const dimmed = hoveredIdx !== null && !isHover;
+                    const color = CHART_PALETTE[i % CHART_PALETTE.length];
 
-              <text
-                x={60}
-                y={54}
-                textAnchor="middle"
-                fontSize={7.8}
-                className="fill-slate-400 dark:fill-slate-500"
-              >
-                {hoveredEntry ? hoveredEntry[0].slice(0, 14) : effectiveAccount || 'Total'}
-              </text>
-              <text
-                x={60}
-                y={68}
-                textAnchor="middle"
-                fontSize={11}
-                fontWeight={700}
-                className="fill-slate-900 dark:fill-white font-mono-num"
-              >
-                {hoveredEntry ? formatMetric(hoveredEntry[1]) : formatCompactRp(total)}
-              </text>
-            </svg>
+                    return (
+                      <motion.circle
+                        key={`${label}-${mode}-${total}`}
+                        cx={60}
+                        cy={60}
+                        r={42}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth={isHover ? 20 : 16}
+                        strokeOpacity={dimmed ? 0.3 : 1}
+                        initial={{ strokeDasharray: `0 ${C}` }}
+                        animate={{ strokeDasharray: `${dash} ${C - dash}` }}
+                        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                        strokeDashoffset={strokeOffset}
+                        transform="rotate(-90 60 60)"
+                        className="cursor-pointer transition-[stroke-width,stroke-opacity] duration-150"
+                        onMouseEnter={() => setHoveredIdx(i)}
+                        onMouseLeave={() => setHoveredIdx(null)}
+                        onClick={() => handleRowOrSliceClick(label, color)}
+                      />
+                    );
+                  })}
 
-            {/* Aesthetic Floating Donut Tooltip */}
-            {hoveredEntry && (
-              <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md px-3 py-2 shadow-xl shadow-slate-900/10 dark:shadow-black/50">
-                <div className="flex items-center gap-2 text-xs">
-                  <span
-                    className="w-2.5 h-2.5 rounded-xs shrink-0"
-                    style={{ backgroundColor: hoveredColor }}
-                  />
-                  <span className="font-bold text-slate-900 dark:text-white">
-                    {hoveredEntry[0]}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-baseline gap-2 text-xs font-mono-num tabular-nums">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {formatRp(hoveredEntry[1])}
-                  </span>
-                  <span className="text-slate-500 dark:text-slate-400">
-                    ({((hoveredEntry[1] / total) * 100).toFixed(1).replace('.', ',')}%)
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
+                  <text
+                    x={60}
+                    y={54}
+                    textAnchor="middle"
+                    fontSize={7.8}
+                    className="fill-neutral-400 dark:fill-neutral-500"
+                  >
+                    {hoveredEntry
+                      ? hoveredEntry[0].slice(0, 14)
+                      : effectiveAccount || 'Total'}
+                  </text>
+                  <text
+                    x={60}
+                    y={68}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fontWeight={700}
+                    className="fill-neutral-950 dark:fill-white font-mono-num"
+                  >
+                    {hoveredEntry ? formatMetric(hoveredEntry[1]) : formatCompactRp(total)}
+                  </text>
+                </svg>
 
-          <div className="flex-1 w-full space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
-            {entries.map(([label, value], i) => {
-              const pct = (value / total) * 100;
-              const pctLabel = `${pct.toFixed(1).replace('.', ',')}%`;
-              const color = CHART_PALETTE[i % CHART_PALETTE.length];
-              const canDrill = activeMode === 'cat' && label !== 'Lainnya' && !drillCategory;
-
-              return (
-                <div
-                  key={label}
-                  onMouseEnter={() => setHoveredIdx(i)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  onClick={() => handleRowOrSliceClick(label)}
-                  className={`py-1.5 px-2.5 rounded-xl transition-colors ${
-                    canDrill ? 'cursor-pointer' : 'cursor-default'
-                  } ${
-                    hoveredIdx === i
-                      ? 'bg-slate-100/80 dark:bg-slate-800/70'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
+                {hoveredEntry && (
+                  <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl px-3 py-2 shadow-2xl">
+                    <div className="flex items-center gap-2 text-xs">
                       <span
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: color }}
-                        aria-hidden="true"
+                        style={{ backgroundColor: hoveredColor }}
                       />
-                      <span className="text-sm text-slate-700 dark:text-slate-200 truncate">
-                        {label}
+                      <span className="font-bold text-neutral-950 dark:text-white">
+                        {hoveredEntry[0]}
                       </span>
                     </div>
-
-                    <span className="text-xs font-mono-num tabular-nums whitespace-nowrap shrink-0">
-                      {valueMode === 'pct' ? (
-                        <>
-                          <strong className="font-semibold text-slate-900 dark:text-white">
-                            {pctLabel}
-                          </strong>
-                          <span className="text-slate-400 dark:text-slate-500 ml-1.5">
-                            · {formatCompactRp(value)}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <strong className="font-semibold text-slate-900 dark:text-white">
-                            {formatRp(value)}
-                          </strong>
-                          <span className="text-slate-400 dark:text-slate-500 ml-1.5">
-                            · {pctLabel}
-                          </span>
-                        </>
-                      )}
-                    </span>
+                    <div className="mt-1 flex items-baseline gap-2 text-xs font-mono-num tabular-nums">
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                        {formatRp(hoveredEntry[1])}
+                      </span>
+                      <span className="text-neutral-500 dark:text-neutral-400">
+                        ({((hoveredEntry[1] / total) * 100).toFixed(1).replace('.', ',')}%)
+                      </span>
+                    </div>
                   </div>
+                )}
+              </div>
 
-                  <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{
-                        width: `${Math.max(2, Math.min(100, pct))}%`,
-                        backgroundColor: color,
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+              <div className="flex-1 w-full space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                {entries.map(([label, value], i) => {
+                  const pct = (value / total) * 100;
+                  const pctLabel = `${pct.toFixed(1).replace('.', ',')}%`;
+                  const color = CHART_PALETTE[i % CHART_PALETTE.length];
+                  const canDrill = label !== 'Lainnya';
+                  const txCount = countByLabel[label] || 0;
+                  const { Icon, box } = getWorthfulCategoryMeta(label, type);
+
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={!canDrill}
+                      onMouseEnter={() => setHoveredIdx(i)}
+                      onMouseLeave={() => setHoveredIdx(null)}
+                      onClick={() => handleRowOrSliceClick(label, color)}
+                      className={`w-full text-left py-2 px-2.5 rounded-2xl transition-colors ${
+                        canDrill ? 'cursor-pointer' : 'cursor-default'
+                      } ${
+                        hoveredIdx === i
+                          ? 'bg-neutral-100/95 dark:bg-white/[0.08]'
+                          : 'hover:bg-neutral-50 dark:hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {mode === 'cat' && canDrill ? (
+                            <div
+                              className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${box}`}
+                            >
+                              <Icon className="w-3.5 h-3.5" />
+                            </div>
+                          ) : (
+                            <span
+                              className="w-2.5 h-2.5 rounded-xs shrink-0"
+                              style={{ backgroundColor: color }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs sm:text-[13px] font-bold text-neutral-900 dark:text-neutral-100 truncate">
+                              {label}
+                            </div>
+                            {txCount > 0 && (
+                              <div className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums">
+                                {txCount} transaksi
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-xs font-mono-num tabular-nums whitespace-nowrap text-right">
+                            {valueMode === 'pct' ? (
+                              <>
+                                <strong className="font-bold text-neutral-950 dark:text-white">
+                                  {pctLabel}
+                                </strong>
+                                <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
+                                  · {formatCompactRp(value)}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <strong className="font-bold text-neutral-950 dark:text-white">
+                                  {formatRp(value)}
+                                </strong>
+                                <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
+                                  · {pctLabel}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                          {canDrill && (
+                            <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
+                          transition={WORTHFUL_SPRING}
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: color }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
-      {total > 0 && activeMode === 'cat' && !drillCategory && (
-        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
-          Tip: Klik salah satu kategori untuk melihat rincian subkategorinya.
+      {total > 0 && !selectedGroup && (
+        <p className="mt-3 text-[11px] text-neutral-400 dark:text-neutral-500">
+          Klik grafik atau baris kategori untuk melihat grafik subkategori dan ringkasan transaksi.
         </p>
       )}
-    </section>
+    </motion.section>
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/* 3. Monthly Category Trend Chart (Interactive Crosshair + Glass Tooltip)    */
+/* 3. Monthly Category Trend Chart                                            */
 /* -------------------------------------------------------------------------- */
 
 interface MonthlyTrendChartProps {
@@ -1064,50 +1621,65 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   const hoverXPct = hoverMonthIdx !== null ? (X(hoverMonthIdx) / W) * 100 : 0;
 
   return (
-    <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={WORTHFUL_SPRING}
+      className="bento-card p-5 sm:p-6 flex flex-col"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-neutral-950 dark:text-white">
             Tren Bulanan per Kategori
             {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
             Arahkan kursor ke bulan untuk membandingkan nilai antar kategori.
           </p>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800">
+          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
             {(
               [
                 [0, 'Keluar'],
                 [1, 'Masuk'],
               ] as const
-            ).map(([t, lbl]) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => {
-                  setFlowType(t);
-                  setSelectedCats(null);
-                  setHoverMonthIdx(null);
-                }}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  flowType === t
-                    ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
+            ).map(([t, lbl]) => {
+              const act = flowType === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => {
+                    setFlowType(t);
+                    setSelectedCats(null);
+                    setHoverMonthIdx(null);
+                  }}
+                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    act
+                      ? 'text-neutral-950 dark:text-white'
+                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {act && (
+                    <motion.span
+                      layoutId="worthful-trend-type-pill"
+                      transition={WORTHFUL_SPRING}
+                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{lbl}</span>
+                </button>
+              );
+            })}
           </div>
 
           <select
             aria-label="Urutkan kategori"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as 'top' | 'alpha')}
-            className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2 py-1 text-xs font-medium text-slate-800 dark:text-slate-100"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
           >
             <option value="top">Terbesar</option>
             <option value="alpha">A–Z</option>
@@ -1116,7 +1688,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
       </div>
 
       {topCategories.length === 0 || months.length === 0 ? (
-        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
           Belum ada data tren untuk filter ini.
         </div>
       ) : (
@@ -1130,10 +1702,10 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                   type="button"
                   onClick={() => toggleCategory(cat)}
                   aria-pressed={isSelected}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
                     isSelected
-                      ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
-                      : 'bg-slate-50 dark:bg-[#0B0F1A] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                      ? 'bg-neutral-950 text-white border-neutral-950 dark:bg-white dark:text-neutral-950 dark:border-white'
+                      : 'bg-neutral-100/80 dark:bg-white/[0.05] text-neutral-600 dark:text-neutral-300 border-black/[0.05] dark:border-white/[0.08] hover:border-neutral-400'
                   }`}
                 >
                   {cat}
@@ -1146,7 +1718,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                 onClick={() =>
                   setSelectedCats(activeCats.length === topCategories.length ? [] : [...topCategories])
                 }
-                className="px-2 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap shrink-0"
+                className="px-2 py-1 text-[11px] font-bold text-neutral-900 dark:text-white hover:underline whitespace-nowrap shrink-0"
               >
                 {activeCats.length === topCategories.length ? 'Kosongkan' : 'Pilih Semua'}
               </button>
@@ -1169,7 +1741,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                       x2={W - R}
                       y1={yy}
                       y2={yy}
-                      className="stroke-slate-200/80 dark:stroke-slate-800"
+                      className="stroke-neutral-200/80 dark:stroke-white/[0.07]"
                       strokeDasharray={i > 0 ? '2 3' : undefined}
                     />
                     <text
@@ -1177,7 +1749,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                       y={yy + 4}
                       textAnchor="end"
                       fontSize={10}
-                      className="fill-slate-400 dark:fill-slate-500 font-mono-num"
+                      className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
                     >
                       {formatCompactRp((maxVal * i) / 3)}
                     </text>
@@ -1194,22 +1766,21 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                   fontSize={10}
                   className={
                     hoverMonthIdx === i
-                      ? 'fill-slate-900 dark:fill-white font-bold'
-                      : 'fill-slate-500 dark:fill-slate-400'
+                      ? 'fill-neutral-950 dark:fill-white font-bold'
+                      : 'fill-neutral-500 dark:fill-neutral-400'
                   }
                 >
                   {MONTH_NAMES[parseInt(m.slice(5, 7), 10) - 1]}
                 </text>
               ))}
 
-              {/* Hover vertical crosshair */}
               {hoverMonthIdx !== null && (
                 <line
                   x1={X(hoverMonthIdx)}
                   x2={X(hoverMonthIdx)}
                   y1={T}
                   y2={H - B}
-                  className="stroke-indigo-400/70 dark:stroke-indigo-400/50"
+                  className="stroke-neutral-400/70 dark:stroke-white/30"
                   strokeDasharray="3 3"
                   strokeWidth={1.25}
                 />
@@ -1225,7 +1796,16 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
 
                 return (
                   <g key={cat}>
-                    <path d={smoothPath} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+                    <motion.path
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                      d={smoothPath}
+                      fill="none"
+                      stroke={color}
+                      strokeWidth={2.2}
+                      strokeLinecap="round"
+                    />
                     {months.map((m, i) => {
                       const v = seriesMap[cat]?.[m] || 0;
                       const isHovered = hoverMonthIdx === i;
@@ -1239,7 +1819,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                             cy={Y(v)}
                             r={isHovered ? 4.2 : 2.8}
                             fill={color}
-                            className="stroke-white dark:stroke-[#131929]"
+                            className="stroke-white dark:stroke-[#121215]"
                             strokeWidth={isHovered ? 1.8 : 1}
                           />
                         </g>
@@ -1261,16 +1841,15 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
               />
             </svg>
 
-            {/* Floating Glass Tooltip for Monthly Trend */}
             {hoveredMonth && activeCats.length > 0 && (
               <div
-                className="pointer-events-none absolute top-2 z-20 w-52 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md p-3 shadow-xl shadow-slate-900/10 dark:shadow-black/50 transition-all duration-75"
+                className="pointer-events-none absolute top-2 z-20 w-52 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-3 shadow-2xl transition-all duration-75"
                 style={{
                   left: hoverXPct > 58 ? undefined : `calc(${Math.min(68, Math.max(8, hoverXPct))}% + 10px)`,
                   right: hoverXPct > 58 ? `calc(${Math.min(68, Math.max(8, 100 - hoverXPct))}% + 10px)` : undefined,
                 }}
               >
-                <div className="pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white">
+                <div className="pb-1.5 mb-1.5 border-b border-black/[0.06] dark:border-white/[0.08] text-xs font-bold text-neutral-950 dark:text-white">
                   {formatMonthLabel(hoveredMonth)}
                 </div>
                 <div className="space-y-1.5 text-xs">
@@ -1281,14 +1860,14 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
                       const val = seriesMap[cat]?.[hoveredMonth] || 0;
                       return (
                         <div key={cat} className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 truncate">
+                          <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 truncate">
                             <span
                               className="w-2 h-2 rounded-xs shrink-0"
                               style={{ backgroundColor: color }}
                             />
                             <span className="truncate">{cat}</span>
                           </span>
-                          <span className="font-mono-num tabular-nums font-semibold text-slate-900 dark:text-white shrink-0">
+                          <span className="font-mono-num tabular-nums font-semibold text-neutral-950 dark:text-white shrink-0">
                             {formatCompactRp(val)}
                           </span>
                         </div>
@@ -1299,7 +1878,7 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
             )}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-400">
+          <div className="mt-2.5 flex flex-wrap gap-4 text-xs text-neutral-600 dark:text-neutral-400">
             {activeCats.map((cat) => {
               const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
               return (
@@ -1316,12 +1895,12 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
           </div>
         </>
       )}
-    </section>
+    </motion.section>
   );
 };
 
 /* -------------------------------------------------------------------------- */
-/* 4. Monthly Grouped Bars Chart (Masuk & Keluar vs Selisih Net + Tooltip)    */
+/* 4. Monthly Grouped Bars Chart                                              */
 /* -------------------------------------------------------------------------- */
 
 interface MonthlyBarsChartProps {
@@ -1378,43 +1957,58 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
   const hoverXPct = hoverIdx !== null ? ((L + (hoverIdx + 0.5) * bw) / W) * 100 : 0;
 
   return (
-    <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col">
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={WORTHFUL_SPRING}
+      className="bento-card p-5 sm:p-6 flex flex-col"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-base font-bold text-neutral-950 dark:text-white">
             Perbandingan Per Bulan
             {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
             Klik batang bulan untuk memfilter dashboard ke bulan tersebut.
           </p>
         </div>
 
-        <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800 shrink-0">
+        <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
           {(
             [
               ['split', 'Masuk & Keluar'],
               ['net', 'Selisih (Net)'],
             ] as const
-          ).map(([k, lbl]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => setBarMode(k)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                barMode === k
-                  ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {lbl}
-            </button>
-          ))}
+          ).map(([k, lbl]) => {
+            const act = barMode === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setBarMode(k)}
+                className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  act
+                    ? 'text-neutral-950 dark:text-white'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {act && (
+                  <motion.span
+                    layoutId="worthful-bars-mode-pill"
+                    transition={WORTHFUL_SPRING}
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{lbl}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {months.length === 0 ? (
-        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
           Belum ada data bulanan.
         </div>
       ) : (
@@ -1437,7 +2031,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                           x2={W - R}
                           y1={yy}
                           y2={yy}
-                          className="stroke-slate-200/80 dark:stroke-slate-800"
+                          className="stroke-neutral-200/80 dark:stroke-white/[0.07]"
                           strokeDasharray={g > 0 ? '2 3' : undefined}
                         />
                         <text
@@ -1445,7 +2039,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                           y={yy + 4}
                           textAnchor="end"
                           fontSize={10}
-                          className="fill-slate-400 dark:fill-slate-500 font-mono-num"
+                          className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
                         >
                           {formatCompactRp((maxAbsVal * g) / 3)}
                         </text>
@@ -1463,8 +2057,8 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                           y2={yy}
                           className={
                             g === 0
-                              ? 'stroke-slate-400 dark:stroke-slate-600'
-                              : 'stroke-slate-200/80 dark:stroke-slate-800'
+                              ? 'stroke-neutral-400 dark:stroke-neutral-600'
+                              : 'stroke-neutral-200/80 dark:stroke-white/[0.07]'
                           }
                           strokeDasharray={g !== 0 ? '2 3' : undefined}
                         />
@@ -1473,7 +2067,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                           y={yy + 4}
                           textAnchor="end"
                           fontSize={10}
-                          className="fill-slate-400 dark:fill-slate-500 font-mono-num"
+                          className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
                         >
                           {formatCompactRp(maxAbsVal * g)}
                         </text>
@@ -1506,15 +2100,19 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                           width={Math.max(4, bw - 4)}
                           height={plotH}
                           rx={6}
-                          className="fill-slate-100 dark:fill-slate-800/50"
+                          className="fill-neutral-100 dark:fill-white/[0.06]"
                         />
                       )}
-                      <rect
+                      <motion.rect
+                        initial={{ scaleY: 0 }}
+                        animate={{ scaleY: 1 }}
+                        transition={{ duration: 0.45, delay: i * 0.03, ease: [0.16, 1, 0.3, 1] }}
+                        style={{ transformOrigin: `${x + bw / 2}px ${midY}px` }}
                         x={x + (bw - barW) / 2}
                         y={yy}
                         width={barW}
                         height={Math.max(2, hh)}
-                        rx={4}
+                        rx={5}
                         fill={net >= 0 ? '#10B981' : '#F43F5E'}
                         fillOpacity={isHover ? 1 : isInPeriod ? 0.9 : 0.3}
                       />
@@ -1525,8 +2123,8 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                         fontSize={10}
                         className={
                           isHover || isInPeriod
-                            ? 'fill-slate-900 dark:fill-white font-semibold'
-                            : 'fill-slate-400 dark:fill-slate-500'
+                            ? 'fill-neutral-950 dark:fill-white font-semibold'
+                            : 'fill-neutral-400 dark:fill-neutral-500'
                         }
                       >
                         {MONTH_NAMES[parseInt(m.slice(5, 7), 10) - 1]}
@@ -1554,24 +2152,32 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                         width={Math.max(4, bw - 4)}
                         height={plotH}
                         rx={6}
-                        className="fill-slate-100 dark:fill-slate-800/50"
+                        className="fill-neutral-100 dark:fill-white/[0.06]"
                       />
                     )}
-                    <rect
+                    <motion.rect
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                      transition={{ duration: 0.45, delay: i * 0.03, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ transformOrigin: `${x + groupPad + barW / 2}px ${H - B}px` }}
                       x={x + groupPad}
                       y={H - B - hi}
                       width={barW}
                       height={hi}
-                      rx={3.5}
+                      rx={5}
                       fill="#10B981"
                       fillOpacity={isHover ? 1 : isInPeriod ? 0.9 : 0.3}
                     />
-                    <rect
+                    <motion.rect
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                      transition={{ duration: 0.45, delay: i * 0.03 + 0.04, ease: [0.16, 1, 0.3, 1] }}
+                      style={{ transformOrigin: `${x + groupPad + barW + 2 + barW / 2}px ${H - B}px` }}
                       x={x + groupPad + barW + 2}
                       y={H - B - he}
                       width={barW}
                       height={he}
-                      rx={3.5}
+                      rx={5}
                       fill="#F43F5E"
                       fillOpacity={isHover ? 1 : isInPeriod ? 0.9 : 0.3}
                     />
@@ -1582,8 +2188,8 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                       fontSize={10}
                       className={
                         isHover || isInPeriod
-                          ? 'fill-slate-900 dark:fill-white font-semibold'
-                          : 'fill-slate-400 dark:fill-slate-500'
+                          ? 'fill-neutral-950 dark:fill-white font-semibold'
+                          : 'fill-neutral-400 dark:fill-neutral-500'
                       }
                     >
                       {MONTH_NAMES[parseInt(m.slice(5, 7), 10) - 1]}
@@ -1593,21 +2199,20 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
               })}
             </svg>
 
-            {/* Floating Glass Tooltip for Monthly Bars */}
             {hoveredMonth && hoveredAgg && (
               <div
-                className="pointer-events-none absolute top-2 z-20 w-52 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md p-3 shadow-xl shadow-slate-900/10 dark:shadow-black/50 transition-all duration-75"
+                className="pointer-events-none absolute top-2 z-20 w-52 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-3 shadow-2xl transition-all duration-75"
                 style={{
                   left: hoverXPct > 58 ? undefined : `calc(${Math.min(68, Math.max(8, hoverXPct))}% + 8px)`,
                   right: hoverXPct > 58 ? `calc(${Math.min(68, Math.max(8, 100 - hoverXPct))}% + 8px)` : undefined,
                 }}
               >
-                <div className="flex items-baseline justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800">
-                  <span className="text-xs font-bold text-slate-900 dark:text-white">
+                <div className="flex items-baseline justify-between gap-2 pb-1.5 mb-1.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+                  <span className="text-xs font-bold text-neutral-950 dark:text-white">
                     {formatMonthLabel(hoveredMonth)}
                   </span>
                   {hoveredAgg.i > 0 && (
-                    <span className="text-[11px] font-mono-num tabular-nums text-slate-400 dark:text-slate-500">
+                    <span className="text-[11px] font-mono-num tabular-nums text-neutral-400">
                       Tabungan {Math.round(((hoveredAgg.i - hoveredAgg.e) / hoveredAgg.i) * 100)}%
                     </span>
                   )}
@@ -1615,7 +2220,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
 
                 <div className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                       <span className="w-2 h-2 rounded-xs bg-emerald-500 shrink-0" />
                       Pemasukan
                     </span>
@@ -1625,7 +2230,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
                       <span className="w-2 h-2 rounded-xs bg-rose-500 shrink-0" />
                       Pengeluaran
                     </span>
@@ -1634,8 +2239,8 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                    <span className="text-slate-500 dark:text-slate-400">Selisih</span>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                    <span className="text-neutral-500 dark:text-neutral-400">Selisih</span>
                     <span
                       className={`font-mono-num tabular-nums font-bold ${
                         hoveredAgg.i - hoveredAgg.e >= 0
@@ -1651,7 +2256,7 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
             )}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap gap-5 text-xs text-slate-600 dark:text-slate-400">
+          <div className="mt-2.5 flex flex-wrap gap-5 text-xs text-neutral-600 dark:text-neutral-400">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" aria-hidden="true" />
               {barMode === 'net' ? 'Surplus' : 'Pemasukan'}
@@ -1663,6 +2268,6 @@ export const MonthlyBarsChart: React.FC<MonthlyBarsChartProps> = ({
           </div>
         </>
       )}
-    </section>
+    </motion.section>
   );
 };

@@ -1,13 +1,13 @@
-# Dashboard Keuangan Pribadi
+# 101Financial — Dashboard Keuangan Pribadi
 
-Aplikasi dashboard analisis keuangan pribadi berbasis React, TypeScript, Tailwind CSS, dan Express yang mendukung impor/ekspor spreadsheet Excel (`.xlsx`/`.csv`), laporan PDF, pelacakan mutasi rekening, serta pemantauan live saham IHSG dan kurs valas.
+Aplikasi dashboard analisis keuangan pribadi multi-pengguna berbasis React, TypeScript, Tailwind CSS, Express/Vercel Serverless, serta Firebase Authentication (Login Google) dan Cloud Firestore. Setiap pengguna yang masuk dengan akun Google memiliki ruang catatan transaksi, daftar akun, watchlist saham, dan kurs valas yang terpisah secara pribadi.
 
 ## Fitur Utama
 
+- **Login Google & Data Pribadi per Akun**: Autentikasi Google (`signInWithPopup`) dengan isolasi data pribadi berbasis `uid` di Firestore sehingga banyak pengguna dapat memakai web yang sama tanpa saling melihat data.
 - **Ringkasan Keuangan & Grafik Interaktif**: Arus kas harian, tren pemasukan vs pengeluaran bulanan, serta rincian kategori dengan filter akun, kategori, rentang nominal, dan persentase.
 - **Template Akun & Dropdown Transaksi**: Pilihan akun siap pakai (Rekening Bank, E-Wallet, Tunai, Investasi & Valas) beserta kategori & subkategori dalam bentuk dropdown yang dapat ditambah langsung.
-- **Akun & Transfer**: Grafik akun paling sering digunakan, arus masuk vs keluar per akun, riwayat transfer, dan pengelolaan daftar template akun.
-- **Investasi & Valas (Live IHSG & Kurs)**: Pelacakan indeks IHSG (`^JKSE`), harga saham BEI/IDX secara live, daftar pantau (*watchlist*), konversi otomatis mata uang asing (`USD`, `SGD`, `JPY`, `GBP`, `EUR`, dll.), serta sinkronisasi kurs spot.
+- **Investasi Saham IHSG & Kurs BNI Live**: Pelacakan indeks IHSG (`^JKSE`), harga saham BEI/IDX secara live, serta sinkronisasi kurs **BNI e-Rate (Beli & Jual)** otomatis saat mencatat transaksi Valas dengan konversi dua arah seketika.
 - **Spreadsheet & Laporan PDF**: Unduh template pencatatan Excel, impor massal `.xlsx`/`.csv` dengan pemetaan kolom otomatis, ekspor cadangan Excel, serta cetak PDF Laporan dan Diagram.
 
 ## Menjalankan Secara Lokal
@@ -21,13 +21,8 @@ npm run dev
 
 Aplikasi berjalan pada `http://localhost:3000`.
 
-## Build & Production (Hosting Node.js)
+## Deploy ke Vercel (End-to-End)
 
-```bash
-npm run build
-npm start
-```
-
-Server akan membaca port dari environment variable `PORT` secara otomatis (default `3000`).
-
-> **Catatan Data**: Seluruh catatan transaksi disimpan di browser pengguna (`localStorage`) dan dilengkapi data *dummy* awal agar dashboard dapat langsung dicoba tanpa data pribadi.
+1. Push seluruh repository ini ke GitHub (pastikan `firebase-applet-config.json` dan folder `api/` ikut ter-commit).
+2. Di [Vercel](https://vercel.com), klik **Add New Project** → pilih repository GitHub Anda → klik **Deploy** (konfigurasi di `vercel.json` dan serverless `/api/market/quotes.ts` otomatis aktif).
+3. Setelah mendapat URL Vercel (misalnya `nama-app.vercel.app`), buka **Firebase Console** → project Anda (`smart-hallway-ddrm3`) → **Authentication** → **Settings** → **Authorized domains** → klik **Add domain** dan masukkan domain `nama-app.vercel.app` Anda agar Login Google berjalan di URL Vercel publik.

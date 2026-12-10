@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  FileDown,
+  Database,
   FileSpreadsheet,
-  FileText,
-  Menu,
   Moon,
   Plus,
   RefreshCw,
@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { AccountsTransfersView } from './components/AccountsTransfersView';
+import { AuthScreen } from './components/AuthScreen';
 import { ChartFilterBar } from './components/ChartFilterBar';
 import {
   BreakdownDonutCard,
@@ -21,18 +22,39 @@ import {
 } from './components/ChartsSection';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DailyLedger } from './components/DailyLedger';
+import { EBillModal } from './components/EBillModal';
+import { EBillsView, getBillUrgency } from './components/EBillsView';
 import { ImportSpreadsheetModal } from './components/ImportSpreadsheetModal';
-import { InsightPanel } from './components/InsightPanel';
 import { InvestmentsView } from './components/InvestmentsView';
 import { KpiGrid } from './components/KpiGrid';
+import { NetWorthHero } from './components/NetWorthHero';
 import { PeriodToolbar } from './components/PeriodToolbar';
-import { Sidebar } from './components/Sidebar';
-import { SpreadsheetHub } from './components/SpreadsheetHub';
+import { Sidebar, TopNavigationBar, UserAccountMenu } from './components/Sidebar';
+import { SpendingHeatmapChart } from './components/SpendingHeatmapChart';
 import { TransactionModal, type InvestPrefill } from './components/TransactionModal';
+import { WORTHFUL_SPRING } from './components/WorthfulPrimitives';
+import { auth } from './firebase';
+import {
+  batchAddTransactions,
+  clearAllUserTransactions,
+  DEFAULT_WATCHLIST,
+  deleteBillById,
+  deleteTransactionById,
+  ensureUserAccountDoc,
+  replaceAllUserTransactions,
+  saveUserConfig,
+  subscribeUserBills,
+  subscribeUserConfig,
+  subscribeUserTransactions,
+  upsertBill,
+  upsertTransaction,
+} from './services/firestoreFinance';
 import type {
   AccountTemplateItem,
   AppConfig,
+  BillFrequency,
   CompareMode,
+  EBill,
   MarketQuote,
   NavSection,
   PeriodPreset,
@@ -48,6 +70,7 @@ import {
   computeAccountFlows,
   computeCompareRange,
   computeHoldings,
+  computeNetWorthSeries,
   computeStats,
   createSampleTransactions,
   DEFAULT_ACCOUNT_TEMPLATES,
@@ -57,7 +80,7 @@ import {
   isCashflowTx,
   resolvePresetRange,
 } from './utils/financeEngine';
-import { formatDateLabel } from './utils/format';
+import { formatDateLabel, lastDayOfMonth, nowTimeHHMM, todayISO } from './utils/format';
 import {
   dedupKey,
   downloadTemplateExcel,
@@ -66,7 +89,6 @@ import {
 } from './utils/spreadsheet';
 
 const LS_TX_KEY = 'artha_transactions_v2';
-const LS_CFG_KEY = 'artha_config_v1';
 const LS_THEME_KEY = 'artha_theme_v1';
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -87,38 +109,63 @@ function saveStorage<T>(key: string, val: T): void {
   }
 }
 
+function makeDefaultConfig(): AppConfig {
+  return {
+    prices: {},
+    kurs: { ...DEFAULT_KURS },
+    watchlist: DEFAULT_WATCHLIST,
+    accountTemplates: DEFAULT_ACCOUNT_TEMPLATES,
+  };
+}
+
 const SECTION_TITLES: Record<NavSection, string> = {
-  overview: 'Ringkasan Keuangan',
+  overview: 'Ringkasan',
   ledger: 'Buku Kas Harian',
-  accounts: 'Akun & Transfer',
-  investments: 'Investasi & Valas',
-  spreadsheet: 'Spreadsheet & Laporan',
+  accounts: 'Dompet & Kartu',
+  investments: 'Aset & Valas',
+  ebill: 'E-Bill & Pengingat',
 };
 
-const DEFAULT_WATCHLIST = ['BBCA', 'BBRI', 'BMRI', 'TLKM', 'ASII', 'BRIS'];
+function advanceDueDateISO(dueDate: string, freq: BillFrequency): string {
+  const parts = dueDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return todayISO();
+  const [y, m, d] = parts;
+  if (freq === 'weekly') {
+    const dt = new Date(Date.UTC(y, m - 1, d + 7));
+    return dt.toISOString().slice(0, 10);
+  }
+  if (freq === 'monthly') {
+    const nextMonthIdx = m; // 0-indexed next month relative to (m - 1)
+    const targetY = y + Math.floor(nextMonthIdx / 12);
+    const targetM = (nextMonthIdx % 12) + 1;
+    const maxDay = parseInt(lastDayOfMonth(`${targetY}-${String(targetM).padStart(2, '0')}`).slice(8, 10), 10) || 28;
+    const clampedD = Math.min(d, maxDay);
+    return `${targetY}-${String(targetM).padStart(2, '0')}-${String(clampedD).padStart(2, '0')}`;
+  }
+  if (freq === 'yearly') {
+    const targetY = y + 1;
+    const maxDay = parseInt(lastDayOfMonth(`${targetY}-${String(m).padStart(2, '0')}`).slice(8, 10), 10) || 28;
+    const clampedD = Math.min(d, maxDay);
+    return `${targetY}-${String(m).padStart(2, '0')}-${String(clampedD).padStart(2, '0')}`;
+  }
+  return dueDate;
+}
 
 export default function App() {
-  const [transactions, setTransactions] = useState<Transaction[]>(() => {
-    try {
-      const raw = localStorage.getItem(LS_TX_KEY);
-      if (raw !== null) return JSON.parse(raw) as Transaction[];
-    } catch {
-      // Fallback to dummy dataset
-    }
-    return createSampleTransactions();
-  });
-  const [config, setConfig] = useState<AppConfig>(() => {
-    const saved = loadStorage<Partial<AppConfig>>(LS_CFG_KEY, {});
-    return {
-      prices: saved.prices || {},
-      kurs: { ...DEFAULT_KURS, ...(saved.kurs || {}) },
-      watchlist: Array.isArray(saved.watchlist) ? saved.watchlist : DEFAULT_WATCHLIST,
-      accountTemplates:
-        Array.isArray(saved.accountTemplates) && saved.accountTemplates.length > 0
-          ? saved.accountTemplates
-          : DEFAULT_ACCOUNT_TEMPLATES,
-    };
-  });
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [accountReady, setAccountReady] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(false);
+
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [bills, setBills] = useState<EBill[]>([]);
+  const [config, setConfig] = useState<AppConfig>(makeDefaultConfig);
+  const configRef = useRef<AppConfig>(config);
+  configRef.current = config;
+
+  const [legacyLocalTxs, setLegacyLocalTxs] = useState<Transaction[]>(() =>
+    loadStorage<Transaction[]>(LS_TX_KEY, [])
+  );
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     const saved = loadStorage<'dark' | 'light' | null>(LS_THEME_KEY, null);
@@ -128,11 +175,10 @@ export default function App() {
   });
 
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [preset, setPreset] = useState<PeriodPreset>('all');
   const [period, setPeriod] = useState<PeriodRange>(() =>
-    resolvePresetRange('all', transactions)
+    resolvePresetRange('all', [])
   );
   const [compareMode, setCompareMode] = useState<CompareMode>('prev');
 
@@ -149,6 +195,8 @@ export default function App() {
   const [txModalInitialType, setTxModalInitialType] = useState<TransactionType>(0);
   const [prefillInvest, setPrefillInvest] = useState<InvestPrefill | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [editingBill, setEditingBill] = useState<EBill | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   // Live IHSG / Forex market tracking
@@ -193,14 +241,96 @@ export default function App() {
     saveStorage(LS_THEME_KEY, isDark ? 'dark' : 'light');
   }, [isDark]);
 
-  // Persist transactions and config
+  // Listen to Firebase Auth state
   useEffect(() => {
-    saveStorage(LS_TX_KEY, transactions);
-  }, [transactions]);
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setAccountReady(false);
+        setCloudLoading(false);
+        setTransactions([]);
+        setBills([]);
+        setConfig(makeDefaultConfig());
+      }
+    });
+    return () => unsub();
+  }, []);
 
+  // Ensure user's parent Firestore profile exists before subscribing to subcollections
   useEffect(() => {
-    saveStorage(LS_CFG_KEY, config);
-  }, [config]);
+    if (!authUser) return;
+    let cancelled = false;
+    setCloudLoading(true);
+    setAccountReady(false);
+
+    ensureUserAccountDoc(authUser, makeDefaultConfig())
+      .then(() => {
+        if (!cancelled) {
+          setAccountReady(true);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setCloudLoading(false);
+          notify('error', err instanceof Error ? err.message : 'Gagal menyiapkan akun cloud.');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, notify]);
+
+  // Subscribe to owner-isolated Firestore config & transactions when authenticated & ready
+  useEffect(() => {
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
+    let firstTxSnapshot = true;
+
+    const unsubCfg = subscribeUserConfig(uid, (nextCfg) => {
+      setConfig(nextCfg);
+    });
+
+    const unsubTx = subscribeUserTransactions(uid, (nextTxs) => {
+      setTransactions(nextTxs);
+      if (firstTxSnapshot) {
+        firstTxSnapshot = false;
+        setCloudLoading(false);
+      }
+    });
+
+    const unsubBills = subscribeUserBills(uid, (nextBills) => {
+      setBills(nextBills);
+    });
+
+    return () => {
+      unsubCfg();
+      unsubTx();
+      unsubBills();
+    };
+  }, [authUser, accountReady]);
+
+  // Keep non-custom period aligned as cloud transactions load or change
+  useEffect(() => {
+    if (preset !== 'custom') {
+      setPeriod(resolvePresetRange(preset, transactions));
+    }
+  }, [preset, transactions]);
+
+  const updateAndPersistConfig = useCallback(
+    (updater: (prev: AppConfig) => AppConfig | null) => {
+      const next = updater(configRef.current);
+      if (!next) return;
+      setConfig(next);
+      if (authUser && accountReady) {
+        void saveUserConfig(authUser.uid, next).catch((err) => {
+          notify('error', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
+        });
+      }
+    },
+    [accountReady, authUser, notify]
+  );
 
   // Derived financial datasets
   const allCashflowRows = useMemo(
@@ -295,6 +425,11 @@ export default function App() {
     [transactions, config]
   );
 
+  const netWorth = useMemo(
+    () => computeNetWorthSeries(transactions, config),
+    [transactions, config]
+  );
+
   const watchlist = config.watchlist || DEFAULT_WATCHLIST;
 
   // Collect all IDX stock symbols & foreign currencies to query live market quotes
@@ -369,8 +504,7 @@ export default function App() {
         });
         setLastSyncAt(nowStr);
 
-        // Auto-sync live IDX stock prices and BNI e-Rate FX quotes into portfolio config
-        setConfig((prev) => {
+        updateAndPersistConfig((prev) => {
           let pricesChanged = false;
           const nextPrices = { ...prev.prices };
           for (const [ticker, keys] of Object.entries(stockSymbolKeys.holdingKeyByTicker)) {
@@ -417,7 +551,7 @@ export default function App() {
             }
           }
 
-          if (!pricesChanged && !kursChanged) return prev;
+          if (!pricesChanged && !kursChanged) return null;
 
           return {
             ...prev,
@@ -437,21 +571,22 @@ export default function App() {
         setIsSyncingLive(false);
       }
     },
-    [fxCodes, notify, stockSymbolKeys]
+    [fxCodes, notify, stockSymbolKeys, updateAndPersistConfig]
   );
 
-  // Fetch on mount & when tracked tickers change; interval every 60s when autoTrackLive is active
+  // Fetch live market data once authenticated & account ready, then every 60s
   useEffect(() => {
+    if (!authUser || !accountReady) return;
     void fetchLiveMarketData(false);
-  }, [fetchLiveMarketData]);
+  }, [authUser, accountReady, fetchLiveMarketData]);
 
   useEffect(() => {
-    if (!autoTrackLive) return;
+    if (!authUser || !accountReady || !autoTrackLive) return;
     const timer = window.setInterval(() => {
       void fetchLiveMarketData(false);
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [autoTrackLive, fetchLiveMarketData]);
+  }, [authUser, accountReady, autoTrackLive, fetchLiveMarketData]);
 
   const investmentsInPeriod = useMemo(
     () =>
@@ -493,32 +628,30 @@ export default function App() {
     setTxModalOpen(true);
   };
 
-  const handleSaveTx = (data: Omit<Transaction, 'id'>, editId: string | null) => {
-    if (editId) {
-      setTransactions((prev) =>
-        prev.map((t) => (t.id === editId ? { ...data, id: editId } : t))
-      );
+  const handleSaveTx = async (data: Omit<Transaction, 'id'>, editId: string | null) => {
+    if (!authUser || !accountReady) return;
+    try {
+      await upsertTransaction(authUser.uid, data, editId);
+      setTxModalOpen(false);
+      setEditingTx(null);
       notify(
         'success',
-        data.type === 3
-          ? 'Transaksi diperbarui di Instrumen Investasi.'
-          : 'Transaksi berhasil diperbarui.'
+        editId
+          ? data.type === 3
+            ? 'Transaksi diperbarui di Instrumen Investasi.'
+            : 'Transaksi berhasil diperbarui.'
+          : data.type === 3
+            ? 'Transaksi langsung dicatat ke Instrumen Investasi.'
+            : 'Transaksi baru berhasil disimpan ke akun Anda.'
       );
-    } else {
-      const id = `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setTransactions((prev) => [...prev, { ...data, id }]);
-      notify(
-        'success',
-        data.type === 3
-          ? 'Transaksi langsung dicatat ke Instrumen Investasi.'
-          : 'Transaksi baru berhasil disimpan.'
-      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
     }
-    setTxModalOpen(false);
-    setEditingTx(null);
   };
 
   const handleRequestDeleteTx = (tx: Transaction) => {
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
     setConfirmState({
       open: true,
       title: 'Hapus Transaksi',
@@ -526,51 +659,186 @@ export default function App() {
       confirmLabel: 'Hapus',
       danger: true,
       onConfirm: () => {
-        setTransactions((prev) => prev.filter((item) => item.id !== tx.id));
         setConfirmState((s) => ({ ...s, open: false }));
-        notify('info', 'Transaksi telah dihapus.');
+        void deleteTransactionById(uid, tx.id)
+          .then(() => {
+            notify('info', 'Transaksi telah dihapus.');
+          })
+          .catch((err) => {
+            notify('error', err instanceof Error ? err.message : 'Gagal menghapus transaksi.');
+          });
       },
     });
+  };
+
+  const urgentBillsCount = useMemo(() => {
+    const today = todayISO();
+    return bills.filter((b) => {
+      const { kind } = getBillUrgency(b, today);
+      return kind === 'overdue' || kind === 'today' || kind === 'soon';
+    }).length;
+  }, [bills]);
+
+  const handleSaveBill = async (billData: Omit<EBill, 'id'>, editId: string | null) => {
+    if (!authUser || !accountReady) return;
+    try {
+      await upsertBill(authUser.uid, billData, editId);
+      notify(
+        'success',
+        editId ? 'Pengingat tagihan diperbarui.' : 'Pengingat E-Bill baru ditambahkan.'
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan tagihan.');
+    }
+  };
+
+  const handleDeleteBill = (bill: EBill) => {
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
+    setConfirmState({
+      open: true,
+      title: 'Hapus Pengingat Tagihan',
+      message: `Hapus pengingat E-Bill "${bill.title}"?`,
+      confirmLabel: 'Hapus Tagihan',
+      danger: true,
+      onConfirm: () => {
+        setConfirmState((s) => ({ ...s, open: false }));
+        void deleteBillById(uid, bill.id)
+          .then(() => {
+            notify('info', `Tagihan "${bill.title}" telah dihapus.`);
+          })
+          .catch((err) => {
+            notify('error', err instanceof Error ? err.message : 'Gagal menghapus tagihan.');
+          });
+      },
+    });
+  };
+
+  const handlePayBill = async (
+    bill: EBill,
+    opts: { account: string; recordExpense: boolean; advanceRecurring: boolean }
+  ) => {
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
+    const today = todayISO();
+    try {
+      if (opts.recordExpense) {
+        await upsertTransaction(
+          uid,
+          {
+            date: today,
+            time: nowTimeHHMM(),
+            account: opts.account,
+            category: bill.category || 'Tagihan & Utilitas',
+            subcategory: bill.title,
+            note: bill.note || `Pembayaran ${bill.title}`,
+            amount: bill.amount,
+            type: 0,
+          },
+          null
+        );
+      }
+
+      const nextDueDate = opts.advanceRecurring
+        ? advanceDueDateISO(bill.dueDate, bill.frequency)
+        : bill.dueDate;
+      const nextStatus = opts.advanceRecurring ? 'unpaid' : 'paid';
+
+      await upsertBill(
+        uid,
+        {
+          title: bill.title,
+          category: bill.category,
+          amount: bill.amount,
+          dueDate: nextDueDate,
+          frequency: bill.frequency,
+          remindDaysBefore: bill.remindDaysBefore,
+          account: opts.account || bill.account,
+          status: nextStatus,
+          lastPaidDate: today,
+          note: bill.note,
+        },
+        bill.id
+      );
+
+      notify(
+        'success',
+        opts.advanceRecurring
+          ? `${bill.title} dibayar! Jatuh tempo berikutnya dijadwalkan ${formatDateLabel(nextDueDate)}.`
+          : `${bill.title} ditandai sudah lunas.`
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memproses pembayaran tagihan.');
+    }
+  };
+
+  const handleToggleBillPaidStatus = async (bill: EBill) => {
+    if (!authUser || !accountReady) return;
+    const nextStatus = bill.status === 'paid' ? 'unpaid' : 'paid';
+    try {
+      await upsertBill(
+        authUser.uid,
+        {
+          ...bill,
+          status: nextStatus,
+          lastPaidDate: nextStatus === 'paid' ? todayISO() : bill.lastPaidDate,
+        },
+        bill.id
+      );
+      notify(
+        'info',
+        nextStatus === 'paid'
+          ? `${bill.title} ditandai lunas.`
+          : `${bill.title} dikembalikan ke belum lunas.`
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui status tagihan.');
+    }
   };
 
   const handleImportRows = (
     incomingRows: Omit<Transaction, 'id'>[],
     mode: 'add' | 'replace'
   ) => {
-    const executeImport = () => {
-      if (mode === 'replace') {
-        const nextList: Transaction[] = incomingRows.map((r, i) => ({
-          ...r,
-          id: `imp-${Date.now()}-${i}`,
-        }));
-        setTransactions(nextList);
-        setPreset('all');
-        setPeriod(resolvePresetRange('all', nextList));
-        notify('success', `${nextList.length} transaksi berhasil dimuat ke dashboard baru.`);
-      } else {
-        const existingKeys = new Set(transactions.map(dedupKey));
-        const toAdd: Transaction[] = [];
-        let skippedDup = 0;
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
 
-        incomingRows.forEach((r, i) => {
-          const k = dedupKey(r);
-          if (existingKeys.has(k)) {
-            skippedDup++;
-          } else {
-            existingKeys.add(k);
-            toAdd.push({ ...r, id: `imp-${Date.now()}-${i}` });
-          }
-        });
-
-        setTransactions((prev) => [...prev, ...toAdd]);
-        if (transactions.length === 0 && toAdd.length > 0) {
+    const executeImport = async () => {
+      try {
+        if (mode === 'replace') {
+          await replaceAllUserTransactions(
+            uid,
+            transactions.map((t) => t.id),
+            incomingRows
+          );
           setPreset('all');
-          setPeriod(resolvePresetRange('all', toAdd));
+          notify('success', `${incomingRows.length} transaksi berhasil dimuat ke akun Anda.`);
+        } else {
+          const existingKeys = new Set(transactions.map(dedupKey));
+          const toAdd: Omit<Transaction, 'id'>[] = [];
+          let skippedDup = 0;
+
+          incomingRows.forEach((r) => {
+            const k = dedupKey(r);
+            if (existingKeys.has(k)) {
+              skippedDup++;
+            } else {
+              existingKeys.add(k);
+              toAdd.push(r);
+            }
+          });
+
+          await batchAddTransactions(uid, toAdd, 'imp');
+          if (transactions.length === 0 && toAdd.length > 0) {
+            setPreset('all');
+          }
+          notify(
+            'success',
+            `${toAdd.length} transaksi ditambahkan${skippedDup > 0 ? `, ${skippedDup} duplikat dilewati` : ''}.`
+          );
         }
-        notify(
-          'success',
-          `${toAdd.length} transaksi ditambahkan${skippedDup > 0 ? `, ${skippedDup} duplikat dilewati` : ''}.`
-        );
+      } catch (err) {
+        notify('error', err instanceof Error ? err.message : 'Gagal mengimpor data ke cloud.');
       }
     };
 
@@ -583,36 +851,65 @@ export default function App() {
         danger: true,
         onConfirm: () => {
           setConfirmState((s) => ({ ...s, open: false }));
-          executeImport();
+          void executeImport();
         },
       });
     } else {
-      executeImport();
+      void executeImport();
     }
   };
 
-  const handleLoadSampleData = () => {
-    const samples = createSampleTransactions();
-    setTransactions(samples);
-    setPreset('all');
-    setPeriod(resolvePresetRange('all', samples));
-    setExpandedDays({});
-    notify('success', `${samples.length} transaksi contoh dimuat. Anda dapat menggantinya kapan saja dengan mengimpor spreadsheet Anda.`);
+  const handleLoadSampleData = async () => {
+    if (!authUser || !accountReady) return;
+    const samples = createSampleTransactions().map(({ id: _id, ...rest }) => rest);
+    try {
+      await batchAddTransactions(authUser.uid, samples, 'sample');
+      setPreset('all');
+      setExpandedDays({});
+      notify(
+        'success',
+        `${samples.length} transaksi contoh dimuat ke akun Anda. Anda dapat menggantinya kapan saja.`
+      );
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memuat data contoh.');
+    }
+  };
+
+  const handleMigrateLocalData = async () => {
+    if (!authUser || !accountReady || legacyLocalTxs.length === 0) return;
+    try {
+      const cleanRows = legacyLocalTxs.map(({ id: _id, ...rest }) => rest);
+      await batchAddTransactions(authUser.uid, cleanRows, 'local');
+      localStorage.removeItem(LS_TX_KEY);
+      setLegacyLocalTxs([]);
+      setPreset('all');
+      notify('success', `${cleanRows.length} transaksi lokal berhasil dipindahkan ke akun Google Anda.`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Gagal memindahkan data lokal.');
+    }
   };
 
   const handleRequestClearData = () => {
+    if (!authUser || !accountReady) return;
+    const uid = authUser.uid;
+    const existingIds = transactions.map((t) => t.id);
     setConfirmState({
       open: true,
       title: 'Kosongkan Semua Data',
       message:
-        'Semua transaksi yang tersimpan di browser ini akan dihapus permanen. Pastikan Anda sudah mencadangkan melalui Ekspor Excel jika diperlukan.',
+        'Semua transaksi yang tersimpan di akun Anda akan dihapus permanen. Pastikan Anda sudah mencadangkan melalui Ekspor Excel jika diperlukan.',
       confirmLabel: 'Kosongkan Data',
       danger: true,
       onConfirm: () => {
-        setTransactions([]);
-        setExpandedDays({});
         setConfirmState((s) => ({ ...s, open: false }));
-        notify('info', 'Seluruh data transaksi telah dikosongkan.');
+        void clearAllUserTransactions(uid, existingIds)
+          .then(() => {
+            setExpandedDays({});
+            notify('info', 'Seluruh data transaksi di akun ini telah dikosongkan.');
+          })
+          .catch((err) => {
+            notify('error', err instanceof Error ? err.message : 'Gagal mengosongkan data.');
+          });
       },
     });
   };
@@ -641,7 +938,7 @@ export default function App() {
   };
 
   const handleUpdatePrice = (key: string, price: number) => {
-    setConfig((prev) => ({
+    updateAndPersistConfig((prev) => ({
       ...prev,
       prices: { ...prev.prices, [key]: price },
     }));
@@ -653,7 +950,7 @@ export default function App() {
       hour: '2-digit',
       minute: '2-digit',
     })}`;
-    setConfig((prev) => {
+    updateAndPersistConfig((prev) => {
       const cur = prev.kurs[currency] || { b: 0, j: 0, ts: '' };
       return {
         ...prev,
@@ -672,16 +969,16 @@ export default function App() {
   const handleAddWatchlist = (ticker: string) => {
     const clean = ticker.trim().toUpperCase().replace(/\.JK$/i, '');
     if (!clean) return;
-    setConfig((prev) => {
+    updateAndPersistConfig((prev) => {
       const current = prev.watchlist || DEFAULT_WATCHLIST;
-      if (current.includes(clean)) return prev;
+      if (current.includes(clean)) return null;
       return { ...prev, watchlist: [clean, ...current] };
     });
     notify('success', `Emiten ${clean} ditambahkan ke daftar pantau IHSG.`);
   };
 
   const handleRemoveWatchlist = (ticker: string) => {
-    setConfig((prev) => ({
+    updateAndPersistConfig((prev) => ({
       ...prev,
       watchlist: (prev.watchlist || DEFAULT_WATCHLIST).filter((s) => s !== ticker),
     }));
@@ -692,10 +989,10 @@ export default function App() {
   const handleAddAccountTemplate = (item: AccountTemplateItem) => {
     const clean = item.name.trim();
     if (!clean) return;
-    setConfig((prev) => {
+    updateAndPersistConfig((prev) => {
       const current = prev.accountTemplates || DEFAULT_ACCOUNT_TEMPLATES;
       if (current.some((t) => t.name.toLowerCase() === clean.toLowerCase())) {
-        return prev;
+        return null;
       }
       return {
         ...prev,
@@ -706,7 +1003,7 @@ export default function App() {
   };
 
   const handleRemoveAccountTemplate = (name: string) => {
-    setConfig((prev) => ({
+    updateAndPersistConfig((prev) => ({
       ...prev,
       accountTemplates: (prev.accountTemplates || DEFAULT_ACCOUNT_TEMPLATES).filter(
         (t) => t.name !== name
@@ -717,106 +1014,127 @@ export default function App() {
 
   const handleRefreshDashboard = async () => {
     setIsRefreshing(true);
-    try {
-      const latestRaw = localStorage.getItem(LS_TX_KEY);
-      if (latestRaw !== null) {
-        const parsed = JSON.parse(latestRaw) as Transaction[];
-        if (Array.isArray(parsed)) {
-          setTransactions(parsed);
-          if (preset !== 'custom') {
-            setPeriod(resolvePresetRange(preset, parsed));
-          }
-        }
-      }
-    } catch {
-      // Ignore storage parse error
-    }
     setHighlightedDay(null);
-    await fetchLiveMarketData(false);
+    await fetchLiveMarketData(true);
     setTimeout(() => setIsRefreshing(false), 300);
-    notify('success', 'Data dashboard & kuotasi pasar live berhasil diperbarui.');
   };
 
-  return (
-    <div className="min-h-screen flex bg-[#F6F7FB] dark:bg-[#0B0F1A] text-slate-900 dark:text-slate-100">
-      <Sidebar
-        active={activeNav}
-        onSelect={setActiveNav}
-        totalCount={transactions.length}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-      />
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      notify('info', 'Anda telah keluar dari akun.');
+    } catch {
+      notify('error', 'Gagal keluar dari akun.');
+    }
+  };
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Contract */}
-        <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#131929]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Buka menu navigasi"
-              className="lg:hidden p-2 -ml-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+  if (!authReady) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7] dark:bg-black text-neutral-700 dark:text-neutral-200">
+          <div className="flex items-center gap-3 text-sm font-semibold">
+            <RefreshCw className="w-4 h-4 animate-spin text-neutral-950 dark:text-white" />
+            <span>Memuat 101Financial…</span>
+          </div>
+        </div>
+      </MotionConfig>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <AuthScreen
+          isDark={isDark}
+          onToggleDark={() => setIsDark((d) => !d)}
+        />
+      </MotionConfig>
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen flex flex-col bg-[#F5F5F7] dark:bg-black text-neutral-950 dark:text-neutral-100 pb-24 sm:pb-28">
+        {/* Worthful 3-zone Top Navigation Bar */}
+        <TopNavigationBar
+          active={activeNav}
+          onSelect={setActiveNav}
+        />
+
+        {/* Unified Floating Dock Navigation */}
+        <Sidebar
+          active={activeNav}
+          onSelect={setActiveNav}
+          onAddTransaction={() => handleOpenTxForm(0, null)}
+          totalCount={transactions.length}
+          urgentBillsCount={urgentBillsCount}
+          user={authUser}
+          onSignOut={() => void handleSignOut()}
+        />
+
+        {/* Main Workspace Container */}
+        <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+          {/* Workspace Header & Utility Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white truncate">
+              <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
                 {SECTION_TITLES[activeNav]}
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block">
-                {formatDateLabel(period.from)} – {formatDateLabel(period.to)}
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                {activeNav === 'ebill'
+                  ? `${bills.length} pengingat tagihan tersimpan`
+                  : `${formatDateLabel(period.from)} – ${formatDateLabel(period.to)}`}
               </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleRefreshDashboard()}
+                disabled={isRefreshing || isSyncingLive}
+                aria-label="Refresh dashboard"
+                title="Refresh data & harga pasar live"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshing || isSyncingLive ? 'animate-spin' : ''}`}
+                />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsDark((d) => !d)}
+                aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                className="p-2 rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+
+              <UserAccountMenu
+                user={authUser}
+                totalCount={transactions.length}
+                billsCount={bills.length}
+                onSignOut={() => void handleSignOut()}
+                onOpenImport={() => setImportModalOpen(true)}
+                onDownloadTemplate={() => {
+                  downloadTemplateExcel();
+                  notify('success', 'Template Excel berhasil diunduh.');
+                }}
+                onExportExcel={() => {
+                  exportTransactionsExcel(transactions);
+                  notify('success', 'File Excel cadangan berhasil diunduh.');
+                }}
+                onExportPdfReport={() => handleExportPdf('laporan')}
+                onExportPdfCharts={() => handleExportPdf('diagram')}
+                onLoadSampleData={() => void handleLoadSampleData()}
+                onRequestClearData={handleRequestClearData}
+              />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void handleRefreshDashboard()}
-              disabled={isRefreshing || isSyncingLive}
-              aria-label="Refresh dashboard"
-              title="Refresh data & harga pasar live"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isRefreshing || isSyncingLive ? 'animate-spin' : ''}`}
-              />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsDark((d) => !d)}
-              aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1A2136] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Import Excel
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleOpenTxForm(0, null)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Tambah</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Main Workspace Container */}
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
           {/* Period filter bar across data views */}
-          {activeNav !== 'spreadsheet' && (
+          {activeNav !== 'ebill' && (
             <PeriodToolbar
               preset={preset}
               period={period}
@@ -827,22 +1145,38 @@ export default function App() {
             />
           )}
 
-          {/* Empty state banner when no transactions exist */}
-          {transactions.length === 0 && activeNav !== 'spreadsheet' && (
-            <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8">
+          {cloudLoading && (
+            <section className="bento-card p-6 flex items-center gap-3 text-sm font-medium text-neutral-600 dark:text-neutral-300">
+              <RefreshCw className="w-4 h-4 animate-spin text-neutral-950 dark:text-white" />
+              <span>Menyinkronkan data pribadi akun {authUser.email}…</span>
+            </section>
+          )}
+
+          {/* Empty state banner when cloud account has no transactions yet */}
+          {!cloudLoading && transactions.length === 0 && activeNav !== 'ebill' && (
+            <section className="bento-card worthful-tile-mint p-6 sm:p-8">
               <div className="max-w-2xl">
-                <h2 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">
-                  Siap Menganalisis Keuangan Anda
+                <h2 className="text-xl font-extrabold tracking-tight text-neutral-950 dark:text-white text-balance">
+                  Selamat Datang, {authUser.displayName || authUser.email?.split('@')[0]}
                 </h2>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Lampirkan spreadsheet Excel atau CSV Anda untuk langsung menampilkan grafik arus kas, rincian kategori, mutasi akun, dan laporan laba rugi. Atau muat data contoh 3 bulan untuk mencoba seluruh fitur dashboard sekarang.
+                <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                  Ruang keuangan akun Google Anda sudah siap. Mulai catat transaksi pertama, impor file Excel/CSV Anda, atau muat data contoh 3 bulan untuk mencoba seluruh grafik Net Worth, kartu dompet, dan kalender pengeluaran.
                 </p>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
+                    onClick={() => handleOpenTxForm(0, null)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Catat Transaksi
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setImportModalOpen(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-white/80 dark:bg-white/[0.06] text-neutral-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-4 h-4" />
                     Import Spreadsheet
@@ -851,7 +1185,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={downloadTemplateExcel}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-white/80 dark:bg-white/[0.06] text-neutral-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0"
                   >
                     <FileSpreadsheet className="w-4 h-4" />
                     Unduh Template Excel
@@ -859,31 +1193,58 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={handleLoadSampleData}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                    onClick={() => void handleLoadSampleData()}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-white/80 dark:bg-white/[0.06] text-neutral-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0"
                   >
-                    <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    Lihat Data Contoh
+                    <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    Muat Data Contoh
                   </button>
+
+                  {legacyLocalTxs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleMigrateLocalData()}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Database className="w-4 h-4" />
+                      Pindahkan {legacyLocalTxs.length} Data Lokal Browser
+                    </button>
+                  )}
                 </div>
               </div>
             </section>
           )}
 
-          {/* View 1: Overview */}
-          {activeNav === 'overview' && (
-            <>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeNav}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-5"
+            >
+              {/* View 1: Worthful Overview Bento Grid */}
+              {activeNav === 'overview' && (
+                <>
+                  <NetWorthHero
+                    netWorth={netWorth}
+                    accounts={accounts}
+                    activeAccountFilter={chartFilter.account}
+                    onNavigateAccounts={() => setActiveNav('accounts')}
+                    onSelectWallet={(accName) => {
+                      setChartFilter((prev) => ({
+                        ...prev,
+                        account: prev.account === accName ? '' : accName,
+                      }));
+                    }}
+                  />
+
               <KpiGrid
                 stats={stats}
                 compareStats={compareStats}
                 calendarDays={calendar.length}
                 txCount={txCountInPeriod}
-              />
-
-              <InsightPanel
-                incomeInsights={insights.income}
-                expenseInsights={insights.expense}
-                compareMode={compareMode}
               />
 
               <ChartFilterBar
@@ -898,6 +1259,14 @@ export default function App() {
                 }
               />
 
+              <SpendingHeatmapChart
+                cashflowRows={filteredPeriodCashflow}
+                endDateISO={period.to}
+                onSelectDay={handleJumpToDay}
+                onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
+                activeFilterLabel={activeFilterLabel}
+              />
+
               <DailyCashflowChart
                 calendar={filteredCalendar}
                 onSelectDay={handleJumpToDay}
@@ -910,12 +1279,14 @@ export default function App() {
                   rows={filteredPeriodCashflow}
                   type={0}
                   globalAccountFilter={chartFilter.account}
+                  onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
                 />
                 <BreakdownDonutCard
                   title="Rincian Pemasukan"
                   rows={filteredPeriodCashflow}
                   type={1}
                   globalAccountFilter={chartFilter.account}
+                  onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
                 />
               </div>
 
@@ -942,88 +1313,30 @@ export default function App() {
                 onDelete={handleRequestDeleteTx}
                 highlightedDay={highlightedDay}
               />
-
-              {/* Bottom Excel Recording Template & Export Section (always visible) */}
-              <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-                <div className="max-w-xl">
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Template Pencatatan Keuangan (Excel) &amp; Ekspor Laporan
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
-                    Unduh template Excel (.xlsx) untuk mencatat pemasukan, pengeluaran, transfer, serta investasi/valas, lalu unggah kembali kapan saja untuk dianalisis otomatis di dashboard ini.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      downloadTemplateExcel();
-                      notify('success', 'Template Excel pencatatan keuangan berhasil diunduh.');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    Download Template Excel
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setImportModalOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    Import Excel
-                  </button>
-
-                  {transactions.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          exportTransactionsExcel(transactions);
-                          notify('success', 'File Excel berhasil diunduh.');
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                        Ekspor Data
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExportPdf('laporan')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        PDF Laporan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExportPdf('diagram')}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <FileDown className="w-3.5 h-3.5" />
-                        PDF Diagram
-                      </button>
-                    </>
-                  )}
-                </div>
-              </section>
             </>
           )}
 
-          {/* View 2: Daily Ledger */}
+          {/* View 2: Kalender & Buku Kas */}
           {activeNav === 'ledger' && (
-            <DailyLedger
-              days={days}
-              expandedDays={expandedDays}
-              onToggleDay={(d) =>
-                setExpandedDays((prev) => ({ ...prev, [d]: !prev[d] }))
-              }
-              onEdit={(tx) => handleOpenTxForm(tx.type, tx)}
-              onDelete={handleRequestDeleteTx}
-              highlightedDay={highlightedDay}
-            />
+            <div className="space-y-5">
+              <SpendingHeatmapChart
+                cashflowRows={filteredPeriodCashflow}
+                endDateISO={period.to}
+                onSelectDay={handleJumpToDay}
+                onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
+                activeFilterLabel={activeFilterLabel}
+              />
+              <DailyLedger
+                days={days}
+                expandedDays={expandedDays}
+                onToggleDay={(d) =>
+                  setExpandedDays((prev) => ({ ...prev, [d]: !prev[d] }))
+                }
+                onEdit={(tx) => handleOpenTxForm(tx.type, tx)}
+                onDelete={handleRequestDeleteTx}
+                highlightedDay={highlightedDay}
+              />
+            </div>
           )}
 
           {/* View 3: Accounts & Transfers */}
@@ -1074,92 +1387,108 @@ export default function App() {
             />
           )}
 
-          {/* View 5: Spreadsheet & PDF Hub */}
-          {activeNav === 'spreadsheet' && (
-            <SpreadsheetHub
-              totalTransactions={transactions.length}
-              onOpenImport={() => setImportModalOpen(true)}
-              onDownloadTemplate={() => {
-                downloadTemplateExcel();
-                notify('success', 'Template Excel berhasil diunduh.');
-              }}
-              onExportExcel={() => {
-                exportTransactionsExcel(transactions);
-                notify('success', 'File Excel cadangan berhasil diunduh.');
-              }}
-              onExportPdfReport={() => handleExportPdf('laporan')}
-              onExportPdfCharts={() => handleExportPdf('diagram')}
-              onLoadSampleData={handleLoadSampleData}
-              onRequestClearData={handleRequestClearData}
-            />
-          )}
+          {/* View 5: E-Bill & Pengingat Tagihan */}
+          {activeNav === 'ebill' && (
+              <EBillsView
+                bills={bills}
+                accountTemplates={accountTemplates}
+                onAddBill={() => {
+                  setEditingBill(null);
+                  setBillModalOpen(true);
+                }}
+                onEditBill={(bill) => {
+                  setEditingBill(bill);
+                  setBillModalOpen(true);
+                }}
+                onDeleteBill={handleDeleteBill}
+                onPayBill={(bill, opts) => void handlePayBill(bill, opts)}
+                onTogglePaidStatus={(bill) => void handleToggleBillPaidStatus(bill)}
+              />
+            )}
+            </motion.div>
+          </AnimatePresence>
         </main>
 
-        <footer className="max-w-[1280px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 border-t border-slate-200/70 dark:border-slate-800/70 text-xs text-slate-500 dark:text-slate-400">
-          Data tersimpan hanya di browser Anda dan tidak dikirim ke server eksternal. Cadangkan secara berkala lewat Ekspor Excel. Transfer antar akun dan investasi tidak dihitung sebagai pemasukan atau pengeluaran.
+        <footer className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 border-t border-black/[0.06] dark:border-white/[0.08] text-xs text-neutral-500 dark:text-neutral-400">
+          Data tersimpan aman di ruang cloud pribadi akun Google Anda ({authUser.email}). Transfer antar akun dan investasi tidak dihitung sebagai pemasukan atau pengeluaran.
         </footer>
-      </div>
 
-      {/* Modals */}
-      <TransactionModal
-        open={txModalOpen}
-        editingTx={editingTx}
-        initialType={txModalInitialType}
-        prefillInvest={prefillInvest}
-        allTransactions={transactions}
-        accountTemplates={accountTemplates}
-        watchlist={watchlist}
-        kurs={config.kurs}
-        liveQuotes={liveQuotes}
-        liveFx={liveFx}
-        onAddAccountTemplate={handleAddAccountTemplate}
-        onSave={handleSaveTx}
-        onClose={() => {
-          setTxModalOpen(false);
-          setEditingTx(null);
-          setPrefillInvest(null);
-        }}
-        onNotify={notify}
-      />
+        {/* Modals */}
+        <TransactionModal
+          open={txModalOpen}
+          editingTx={editingTx}
+          initialType={txModalInitialType}
+          prefillInvest={prefillInvest}
+          allTransactions={transactions}
+          accountTemplates={accountTemplates}
+          watchlist={watchlist}
+          kurs={config.kurs}
+          liveQuotes={liveQuotes}
+          liveFx={liveFx}
+          onAddAccountTemplate={handleAddAccountTemplate}
+          onSave={(data, id) => void handleSaveTx(data, id)}
+          onClose={() => {
+            setTxModalOpen(false);
+            setEditingTx(null);
+            setPrefillInvest(null);
+          }}
+          onNotify={notify}
+        />
 
-      <ImportSpreadsheetModal
-        open={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        onImport={handleImportRows}
-      />
+        <EBillModal
+          open={billModalOpen}
+          editingBill={editingBill}
+          accountTemplates={accountTemplates}
+          onSave={(data, id) => void handleSaveBill(data, id)}
+          onClose={() => {
+            setBillModalOpen(false);
+            setEditingBill(null);
+          }}
+        />
 
-      <ConfirmDialog
-        open={confirmState.open}
-        title={confirmState.title}
-        message={confirmState.message}
-        confirmLabel={confirmState.confirmLabel}
-        danger={confirmState.danger}
-        onConfirm={confirmState.onConfirm}
-        onCancel={() => setConfirmState((s) => ({ ...s, open: false }))}
-      />
+        <ImportSpreadsheetModal
+          open={importModalOpen}
+          onClose={() => setImportModalOpen(false)}
+          onImport={handleImportRows}
+        />
 
-      {/* Toast stack */}
-      {toasts.length > 0 && (
+        <ConfirmDialog
+          open={confirmState.open}
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          danger={confirmState.danger}
+          onConfirm={confirmState.onConfirm}
+          onCancel={() => setConfirmState((s) => ({ ...s, open: false }))}
+        />
+
+        {/* Spring Toast Stack */}
         <div
-          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"
+          className="fixed bottom-24 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"
           aria-live="polite"
         >
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`px-4 py-3 rounded-xl border shadow-lg text-xs font-medium ${
-                toast.type === 'error'
-                  ? 'bg-rose-50 dark:bg-rose-950 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
-                  : toast.type === 'success'
-                    ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
-                    : 'bg-white dark:bg-[#1A2136] border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
-              }`}
-            >
-              {toast.text}
-            </div>
-          ))}
+          <AnimatePresence>
+            {toasts.map((toast) => (
+              <motion.div
+                key={toast.id}
+                initial={{ opacity: 0, y: 14, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                transition={WORTHFUL_SPRING}
+                className={`pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl backdrop-blur-md text-xs font-semibold ${
+                  toast.type === 'error'
+                    ? 'bg-rose-50/95 dark:bg-rose-950/95 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                    : toast.type === 'success'
+                      ? 'bg-emerald-50/95 dark:bg-emerald-950/95 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                      : 'bg-white/95 dark:bg-[#18181C]/95 border-black/[0.08] dark:border-white/[0.12] text-neutral-900 dark:text-neutral-100'
+                }`}
+              >
+                {toast.text}
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
-      )}
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

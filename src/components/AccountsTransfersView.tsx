@@ -1,12 +1,28 @@
 import React, { useMemo, useState } from 'react';
-import { Filter, Pencil, Plus, RotateCcw, Trash2, Wallet, X } from 'lucide-react';
+import { motion } from 'motion/react';
+import {
+  ArrowLeftRight,
+  Filter,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
 import type {
   AccountFlow,
   AccountGroup,
   AccountTemplateItem,
   Transaction,
 } from '../types/finance';
+import { getBankCardVisualTheme } from '../utils/financeEngine';
 import { CHART_PALETTE, formatCompactRp, formatDateLabel, formatRp } from '../utils/format';
+import {
+  AnimatedNumber,
+  WORTHFUL_CARD_SPRING,
+  WORTHFUL_SPRING,
+} from './WorthfulPrimitives';
 
 interface AccountsTransfersViewProps {
   accounts: AccountFlow[];
@@ -117,19 +133,18 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Filter Toolbar for Accounts & Transfers */}
-      <div className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="bento-card p-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 mr-1">
-            <Filter className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-            <span className="whitespace-nowrap">Filter Akun:</span>
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 mr-1">
+            <Filter className="w-3.5 h-3.5 text-neutral-500 dark:text-neutral-400 shrink-0" />
+            <span className="whitespace-nowrap">Saring Dompet</span>
           </div>
 
           <select
             aria-label="Pilih akun spesifik"
             value={selectedAccount}
             onChange={(e) => setSelectedAccount(e.target.value)}
-            className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="">Semua Akun ({scopedAccounts.length})</option>
             {scopedAccounts.map((a) => (
@@ -143,7 +158,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             aria-label="Filter jenis aktivitas akun"
             value={activityFilter}
             onChange={(e) => setActivityFilter(e.target.value as ActivityFilter)}
-            className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="all">Semua Aktivitas</option>
             <option value="cashflow">Pemasukan &amp; Pengeluaran</option>
@@ -154,7 +169,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             aria-label="Urutkan akun"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortMode)}
-            className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700/80 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="freq">Paling Sering Dipakai</option>
             <option value="volume">Total Volume Terbesar</option>
@@ -162,7 +177,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             <option value="alpha">Nama A–Z</option>
           </select>
 
-          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap shrink-0 ml-1">
+          <label className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 cursor-pointer select-none whitespace-nowrap shrink-0 ml-1">
             <input
               type="checkbox"
               checked={hideInvestmentAccounts}
@@ -170,10 +185,10 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                 setHideInvestmentAccounts(e.target.checked);
                 setSelectedAccount('');
               }}
-              className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-indigo-600 focus:ring-indigo-500"
+              className="w-3.5 h-3.5 rounded border-neutral-300 dark:border-neutral-600 text-neutral-900"
             />
             <span>
-              Fokus akun bank/dompet{hiddenInvCount > 0 ? ` (${hiddenInvCount} akun invest di halaman Investasi)` : ''}
+              Fokus dompet harian{hiddenInvCount > 0 ? ` (${hiddenInvCount} akun invest di Aset)` : ''}
             </span>
           </label>
 
@@ -185,7 +200,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                 setActivityFilter('all');
                 setHideInvestmentAccounts(true);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors whitespace-nowrap shrink-0"
             >
               <RotateCcw className="w-3 h-3" />
               Reset
@@ -193,56 +208,174 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
           )}
         </div>
 
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.96 }}
+          transition={WORTHFUL_SPRING}
           onClick={onAddTransfer}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           Catat Transfer
-        </button>
+        </motion.button>
       </div>
+
+      {/* Tactile Animated Physical Cards Gallery */}
+      <section className="bento-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 className="text-base font-bold text-neutral-950 dark:text-white">
+              Kartu Dompet &amp; Rekening
+            </h2>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              Klik salah satu kartu untuk memfokuskan mutasi dan riwayat transfernya.
+            </p>
+          </div>
+          {selectedAccount && (
+            <button
+              type="button"
+              onClick={() => setSelectedAccount('')}
+              className="text-xs font-bold text-neutral-900 dark:text-white hover:underline"
+            >
+              Tampilkan Semua Kartu
+            </button>
+          )}
+        </div>
+
+        {scopedAccounts.length === 0 ? (
+          <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
+            Belum ada kartu akun aktif untuk filter pada periode ini.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {scopedAccounts.map((acc) => {
+              const theme = getBankCardVisualTheme(acc.account, acc.isInvestment);
+              const inflow = acc.income + acc.transferIn;
+              const outflow = acc.expense + acc.transferOut;
+              const totalFlow = inflow + outflow || 1;
+              const inPct = Math.round((inflow / totalFlow) * 100);
+              const isSelected = selectedAccount === acc.account;
+
+              return (
+                <motion.button
+                  key={acc.account}
+                  type="button"
+                  layout
+                  whileHover={{ y: -4, scale: 1.015 }}
+                  whileTap={{ scale: 0.98 }}
+                  animate={{
+                    scale: isSelected ? 1.02 : selectedAccount ? 0.97 : 1,
+                    opacity: selectedAccount && !isSelected ? 0.55 : 1,
+                  }}
+                  transition={WORTHFUL_CARD_SPRING}
+                  onClick={() =>
+                    setSelectedAccount((prev) => (prev === acc.account ? '' : acc.account))
+                  }
+                  className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${theme.gradient} p-5 text-left text-white shadow-lg cursor-pointer ${
+                    isSelected
+                      ? 'ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-[#121215]'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-block w-6 h-4 rounded-[4px] border ${
+                          theme.chipTone === 'gold'
+                            ? 'bg-amber-200/85 border-amber-100/60'
+                            : 'bg-neutral-200/85 border-white/50'
+                        }`}
+                      />
+                      <span className="text-xs font-extrabold tracking-wider opacity-95">
+                        {theme.brandLabel}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono-num opacity-75">
+                      •••• {theme.maskedDigits}
+                    </span>
+                  </div>
+
+                  <div className="mt-5">
+                    <div className="text-xs text-white/75 truncate">
+                      {acc.account} · {theme.groupLabel}
+                    </div>
+                    <div className="mt-1 text-2xl font-extrabold font-mono-num tabular-nums tracking-tight">
+                      <AnimatedNumber value={acc.net} formatter={formatRp} />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-white/15 space-y-1.5">
+                    <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${inPct}%` }}
+                        transition={WORTHFUL_SPRING}
+                        className="h-full rounded-full bg-emerald-300"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono-num tabular-nums text-white/80">
+                      <span>Masuk {formatCompactRp(inflow)}</span>
+                      <span>Keluar {formatCompactRp(outflow)}</span>
+                    </div>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* 2 Interactive Account Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Chart 1: Most Frequently Used Accounts */}
-        <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col">
+        <section className="bento-card p-5 sm:p-6 flex flex-col">
           <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-bold text-neutral-950 dark:text-white">
                 Akun Paling Sering Dipakai
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
                 Klik batang akun untuk memfilter tabel dan riwayat transfer.
               </p>
             </div>
 
-            <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800 shrink-0">
+            <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
               {(
                 [
                   ['freq', 'Frekuensi'],
                   ['pct', '% Porsi'],
                   ['volume', 'Volume Rp'],
                 ] as const
-              ).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setUsageMetric(k)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    usageMetric === k
-                      ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
+              ).map(([k, lbl]) => {
+                const act = usageMetric === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setUsageMetric(k)}
+                    className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                      act
+                        ? 'text-neutral-950 dark:text-white'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {act && (
+                      <motion.span
+                        layoutId="worthful-acc-usage-pill"
+                        transition={WORTHFUL_SPRING}
+                        className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{lbl}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {chartAccounts.length === 0 ? (
-            <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
               Belum ada aktivitas akun untuk filter ini.
             </div>
           ) : (
@@ -274,39 +407,39 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                     }
                     className={`relative p-2 rounded-xl cursor-pointer transition-colors ${
                       isSelected
-                        ? 'bg-indigo-50/80 dark:bg-indigo-500/10'
+                        ? 'bg-neutral-100 dark:bg-white/[0.08]'
                         : isHovered
-                          ? 'bg-slate-50 dark:bg-slate-800/50'
+                          ? 'bg-neutral-50 dark:bg-white/[0.04]'
                           : ''
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                         {acc.account}
                       </span>
-                      <span className="font-mono-num tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                      <span className="font-mono-num tabular-nums text-neutral-600 dark:text-neutral-300 shrink-0">
                         {usageMetric === 'freq' && (
                           <>
-                            <strong className="text-slate-900 dark:text-white">{acc.txCount}x</strong>
-                            <span className="text-slate-400 dark:text-slate-500 ml-1.5">
+                            <strong className="text-neutral-950 dark:text-white">{acc.txCount}x</strong>
+                            <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
                               · {sharePct}%
                             </span>
                           </>
                         )}
                         {usageMetric === 'pct' && (
                           <>
-                            <strong className="text-slate-900 dark:text-white">{sharePct}%</strong>
-                            <span className="text-slate-400 dark:text-slate-500 ml-1.5">
+                            <strong className="text-neutral-950 dark:text-white">{sharePct}%</strong>
+                            <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
                               · {acc.txCount}x
                             </span>
                           </>
                         )}
                         {usageMetric === 'volume' && (
                           <>
-                            <strong className="text-slate-900 dark:text-white">
+                            <strong className="text-neutral-950 dark:text-white">
                               {formatCompactRp(acc.weight)}
                             </strong>
-                            <span className="text-slate-400 dark:text-slate-500 ml-1.5">
+                            <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
                               · {acc.txCount}x
                             </span>
                           </>
@@ -314,45 +447,45 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-200"
-                        style={{
+                    <div className="h-2.5 w-full rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{
                           width: `${widthPct}%`,
-                          backgroundColor: color,
-                          opacity:
-                            selectedAccount && !isSelected ? 0.35 : 1,
+                          opacity: selectedAccount && !isSelected ? 0.35 : 1,
                         }}
+                        transition={WORTHFUL_SPRING}
+                        className="h-full rounded-full"
+                        style={{ backgroundColor: color }}
                       />
                     </div>
 
-                    {/* Floating Glass Tooltip on Hover */}
                     {isHovered && (
-                      <div className="pointer-events-none absolute right-2 -top-2 -translate-y-full z-20 w-60 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md p-3 shadow-xl shadow-slate-900/10 dark:shadow-black/50">
-                        <div className="flex items-baseline justify-between gap-2 pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white">
+                      <div className="pointer-events-none absolute right-2 -top-2 -translate-y-full z-20 w-60 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-3 shadow-2xl">
+                        <div className="flex items-baseline justify-between gap-2 pb-1.5 mb-1.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+                          <span className="text-xs font-bold text-neutral-950 dark:text-white">
                             {acc.account}
                           </span>
-                          <span className="text-[11px] font-mono-num text-indigo-600 dark:text-indigo-400 font-semibold">
+                          <span className="text-[11px] font-mono-num text-neutral-700 dark:text-neutral-300 font-semibold">
                             {acc.txCount}x ({sharePct}%)
                           </span>
                         </div>
                         <div className="space-y-1 text-[11px]">
                           <div className="flex justify-between">
-                            <span className="text-slate-500 dark:text-slate-400">Pengeluaran ({acc.expenseCount}x)</span>
+                            <span className="text-neutral-500 dark:text-neutral-400">Pengeluaran ({acc.expenseCount}x)</span>
                             <span className="font-mono-num tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
                               {formatRp(acc.expense)}
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-500 dark:text-slate-400">Pemasukan ({acc.incomeCount}x)</span>
+                            <span className="text-neutral-500 dark:text-neutral-400">Pemasukan ({acc.incomeCount}x)</span>
                             <span className="font-mono-num tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
                               {formatRp(acc.income)}
                             </span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-500 dark:text-slate-400">Transfer ({acc.transferCount}x)</span>
-                            <span className="font-mono-num tabular-nums text-slate-700 dark:text-slate-200">
+                            <span className="text-neutral-500 dark:text-neutral-400">Transfer ({acc.transferCount}x)</span>
+                            <span className="font-mono-num tabular-nums text-neutral-700 dark:text-neutral-200">
                               +{formatCompactRp(acc.transferIn)} / −{formatCompactRp(acc.transferOut)}
                             </span>
                           </div>
@@ -366,19 +499,18 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
           )}
         </section>
 
-        {/* Chart 2: Account Inflow vs Outflow Comparison */}
-        <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col">
+        <section className="bento-card p-5 sm:p-6 flex flex-col">
           <div className="mb-4">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-neutral-950 dark:text-white">
               Arus Masuk vs Keluar Per Akun
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
               Perbandingan total dana masuk (pemasukan + transfer masuk) dan keluar per akun.
             </p>
           </div>
 
           {chartAccounts.length === 0 ? (
-            <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+            <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
               Belum ada data arus akun.
             </div>
           ) : (
@@ -397,11 +529,11 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                       onMouseEnter={() => setHoverFlowIdx(idx)}
                       onMouseLeave={() => setHoverFlowIdx(null)}
                       className={`relative p-2 rounded-xl transition-colors ${
-                        isHovered ? 'bg-slate-50 dark:bg-slate-800/50' : ''
+                        isHovered ? 'bg-neutral-50 dark:bg-white/[0.04]' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <span className="font-semibold text-neutral-900 dark:text-neutral-100 truncate">
                           {acc.account}
                         </span>
                         <span
@@ -417,10 +549,12 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
 
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-emerald-500 transition-all duration-200"
-                              style={{ width: `${inPct}%` }}
+                          <div className="flex-1 h-2 rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${inPct}%` }}
+                              transition={WORTHFUL_SPRING}
+                              className="h-full rounded-full bg-emerald-500"
                             />
                           </div>
                           <span className="w-16 text-right text-[11px] font-mono-num tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -429,10 +563,12 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-rose-500 transition-all duration-200"
-                              style={{ width: `${outPct}%` }}
+                          <div className="flex-1 h-2 rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${outPct}%` }}
+                              transition={WORTHFUL_SPRING}
+                              className="h-full rounded-full bg-rose-500"
                             />
                           </div>
                           <span className="w-16 text-right text-[11px] font-mono-num tabular-nums text-rose-600 dark:text-rose-400 shrink-0">
@@ -440,53 +576,19 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                           </span>
                         </div>
                       </div>
-
-                      {isHovered && (
-                        <div className="pointer-events-none absolute right-2 -top-2 -translate-y-full z-20 w-56 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white/95 dark:bg-[#172036]/95 backdrop-blur-md p-3 shadow-xl shadow-slate-900/10 dark:shadow-black/50">
-                          <div className="pb-1.5 mb-1.5 border-b border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-900 dark:text-white">
-                            {acc.account}
-                          </div>
-                          <div className="space-y-1 text-[11px]">
-                            <div className="flex justify-between">
-                              <span className="text-slate-500 dark:text-slate-400">Dana Masuk</span>
-                              <span className="font-mono-num tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
-                                {formatRp(inflow)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between">
-                              <span className="text-slate-500 dark:text-slate-400">Dana Keluar</span>
-                              <span className="font-mono-num tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
-                                {formatRp(outflow)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                              <span className="text-slate-500 dark:text-slate-400">Net Arus</span>
-                              <span
-                                className={`font-mono-num tabular-nums font-bold ${
-                                  acc.net >= 0
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-rose-600 dark:text-rose-400'
-                                }`}
-                              >
-                                {formatRp(acc.net)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   );
                 })}
               </div>
 
-              <div className="mt-3 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-5 text-xs text-slate-600 dark:text-slate-400">
+              <div className="mt-3 pt-2 border-t border-black/[0.05] dark:border-white/[0.07] flex flex-wrap gap-5 text-xs text-neutral-600 dark:text-neutral-400">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" aria-hidden="true" />
-                  Dana Masuk (Pemasukan + Transfer Masuk)
+                  Dana Masuk
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" aria-hidden="true" />
-                  Dana Keluar (Pengeluaran + Transfer Keluar)
+                  Dana Keluar
                 </span>
               </div>
             </>
@@ -495,27 +597,27 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
       </div>
 
       {/* Account Matrix & Transfer History */}
-      <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+      <section className="bento-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-neutral-950 dark:text-white">
               Mutasi Per Akun{selectedAccount ? ` · ${selectedAccount}` : ''}
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Akun investasi &amp; valas (seperti BNI Valas, Bibit) dikelola di halaman Investasi &amp; Valas.
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              Akun investasi &amp; valas (seperti BNI Valas, Bibit) dikelola di halaman Aset.
             </p>
           </div>
         </div>
 
         {tableAccounts.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
             Belum ada pergerakan akun yang sesuai filter pada periode ini.
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[680px]">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                   <th className="py-2.5 px-2 text-left">Akun</th>
                   <th className="py-2.5 px-2 text-right">Dipakai</th>
                   <th className="py-2.5 px-2 text-right">Pemasukan</th>
@@ -534,12 +636,12 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                         prev === acc.account ? '' : acc.account
                       )
                     }
-                    className="border-b border-slate-100 dark:border-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800/40 cursor-pointer transition-colors"
+                    className="border-b border-black/[0.05] dark:border-white/[0.05] hover:bg-neutral-50 dark:hover:bg-white/[0.03] cursor-pointer transition-colors"
                   >
-                    <td className="py-2.5 px-2 text-left font-medium text-slate-900 dark:text-slate-100">
+                    <td className="py-2.5 px-2 text-left font-semibold text-neutral-950 dark:text-neutral-100">
                       {acc.account}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-neutral-600 dark:text-neutral-300">
                       {acc.txCount}x
                     </td>
                     <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-emerald-600 dark:text-emerald-400">
@@ -548,10 +650,10 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                     <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-rose-600 dark:text-rose-400">
                       {formatRp(acc.expense)}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-neutral-700 dark:text-neutral-300">
                       {formatRp(acc.transferIn)}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-slate-700 dark:text-slate-300">
+                    <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-neutral-700 dark:text-neutral-300">
                       {formatRp(acc.transferOut)}
                     </td>
                     <td
@@ -570,51 +672,46 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
           </div>
         )}
 
-        <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-3">
+        <div className="mt-6 pt-5 border-t border-black/[0.06] dark:border-white/[0.07]">
+          <h3 className="text-sm font-bold text-neutral-950 dark:text-white mb-3">
             Riwayat Transfer pada Periode{selectedAccount ? ` (${selectedAccount})` : ''}
           </h3>
 
           {visibleTransfers.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-neutral-500 dark:text-neutral-400">
               Belum ada transfer antar akun yang sesuai filter pada periode ini.
             </p>
           ) : (
-            <div className="divide-y divide-dashed divide-slate-200 dark:divide-slate-800">
+            <div className="space-y-1.5">
               {visibleTransfers.map((tx) => (
                 <div
                   key={tx.id}
-                  className="py-2.5 flex items-center justify-between gap-3 text-sm"
+                  className="py-2.5 px-3 rounded-2xl bg-neutral-50/90 dark:bg-white/[0.03] flex items-center justify-between gap-3 text-sm"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xs font-mono-num tabular-nums text-slate-400 dark:text-slate-500 w-11 shrink-0">
-                      {tx.time || '00:00'}
-                    </span>
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                      <ArrowLeftRight className="w-4 h-4" />
+                    </div>
                     <div className="min-w-0">
-                      <span className="font-medium text-slate-900 dark:text-slate-100">
+                      <div className="font-semibold text-neutral-950 dark:text-neutral-100 text-xs sm:text-[13px] truncate">
                         {tx.account} → {tx.category}
-                      </span>
-                      {tx.note && (
-                        <span className="text-slate-500 dark:text-slate-400 text-xs">
-                          {' '}
-                          · {tx.note}
-                        </span>
-                      )}
-                      <span className="text-slate-400 dark:text-slate-500 text-xs ml-2">
+                      </div>
+                      <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                         {formatDateLabel(tx.date)}
-                      </span>
+                        {tx.note ? ` · ${tx.note}` : ''}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-mono-num tabular-nums font-semibold text-slate-900 dark:text-slate-100 mr-2">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="font-mono-num tabular-nums font-bold text-neutral-950 dark:text-neutral-100 text-xs sm:text-sm mr-1.5">
                       {formatRp(tx.amount)}
                     </span>
                     <button
                       type="button"
                       onClick={() => onEdit(tx)}
                       aria-label="Edit transfer"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -622,7 +719,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                       type="button"
                       onClick={() => onDelete(tx)}
                       aria-label="Hapus transfer"
-                      className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -636,7 +733,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             <button
               type="button"
               onClick={() => setLimit((prev) => prev + 30)}
-              className="mt-3 px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="mt-3 px-4 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.04] transition-colors"
             >
               Tampilkan lebih banyak
             </button>
@@ -645,15 +742,15 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
       </section>
 
       {/* Starter Account Templates Manager */}
-      <section className="bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="bento-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Wallet className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>Daftar Template Akun (Dropdown Transaksi)</span>
+            <h2 className="text-base font-bold text-neutral-950 dark:text-white flex items-center gap-2">
+              <Wallet className="w-4 h-4 text-neutral-700 dark:text-neutral-300" />
+              <span>Kelola Daftar Rekening &amp; E-Wallet</span>
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Akun di bawah ini otomatis muncul sebagai pilihan dropdown saat Anda menambah pengeluaran, pemasukan, transfer, atau investasi.
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              Akun di bawah ini otomatis muncul sebagai pilihan saat Anda mencatat transaksi baru.
             </p>
           </div>
 
@@ -671,14 +768,14 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
               type="text"
               value={newTplName}
               onChange={(e) => setNewTplName(e.target.value)}
-              placeholder="Nama akun baru (mis. Bank 4 / LinkAja)"
-              className="w-56 bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              placeholder="Nama akun baru (mis. Bank Jago)"
+              className="w-56 bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white"
             />
             <select
               aria-label="Kelompok akun"
               value={newTplGroup}
               onChange={(e) => setNewTplGroup(e.target.value as AccountGroup)}
-              className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
             >
               <option value="Bank">Bank</option>
               <option value="E-Wallet">E-Wallet</option>
@@ -688,7 +785,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             </select>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Akun</span>
@@ -696,46 +793,43 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
           </form>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-2 border-t border-black/[0.05] dark:border-white/[0.07]">
           {(['Bank', 'E-Wallet', 'Tunai', 'Investasi', 'Lainnya'] as AccountGroup[])
             .filter(
               (grp) => grp !== 'Lainnya' || accountTemplates.some((t) => t.group === 'Lainnya')
             )
             .map((grp) => {
-            const items = accountTemplates.filter((t) => t.group === grp);
-            return (
-              <div
-                key={grp}
-                className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F1A]/60 p-3.5"
-              >
-                <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
-                  {grp} ({items.length})
-                </div>
-                {items.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-slate-500">Belum ada akun</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {items.map((item) => (
-                      <li
-                        key={item.name}
-                        className="flex items-center justify-between gap-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-[#131929] border border-slate-200/80 dark:border-slate-800 rounded-lg px-2.5 py-1.5"
-                      >
-                        <span className="truncate">{item.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveAccountTemplate(item.name)}
-                          aria-label={`Hapus template ${item.name}`}
-                          className="p-0.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
+              const items = accountTemplates.filter((t) => t.group === grp);
+              return (
+                <div key={grp} className="space-y-2">
+                  <div className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                    {grp} · {items.length}
+                  </div>
+                  {items.length === 0 ? (
+                    <p className="text-xs text-neutral-400 dark:text-neutral-500">Belum ada akun</p>
+                  ) : (
+                    <ul className="divide-y divide-black/[0.05] dark:divide-white/[0.05]">
+                      {items.map((item) => (
+                        <li
+                          key={item.name}
+                          className="flex items-center justify-between gap-2 text-xs font-medium text-neutral-800 dark:text-neutral-200 py-2"
                         >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            );
-          })}
+                          <span className="truncate">{item.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveAccountTemplate(item.name)}
+                            aria-label={`Hapus template ${item.name}`}
+                            className="p-1 rounded-lg text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
         </div>
       </section>
     </div>

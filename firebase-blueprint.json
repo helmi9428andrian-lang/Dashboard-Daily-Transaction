@@ -1,0 +1,274 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private Google user profile and personal financial configuration (kurs, watchlist, stock prices, account dropdown templates).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email (PII, owner-only access).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google profile.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional Google avatar URL.",
+          "maxLength": 500
+        },
+        "prices": {
+          "type": "object",
+          "description": "Manual or synced market prices keyed by holding identifier."
+        },
+        "kurs": {
+          "type": "object",
+          "description": "BNI FX buy/sell rate references keyed by 3-letter currency code."
+        },
+        "watchlist": {
+          "type": "array",
+          "description": "List of IDX stock ticker symbols tracked by the user."
+        },
+        "accountTemplates": {
+          "type": "array",
+          "description": "Starter and custom account templates for transaction dropdowns."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account document was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "prices",
+        "kurs",
+        "watchlist",
+        "accountTemplates",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Personal financial ledger record (expense, income, transfer, or investment/valas) owned by a single user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Transaction date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "time": {
+          "type": "string",
+          "description": "Transaction time in HH:mm format.",
+          "maxLength": 8
+        },
+        "account": {
+          "type": "string",
+          "description": "Source account or bank/e-wallet name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Category, destination account (for transfer), or instrument type.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "subcategory": {
+          "type": "string",
+          "description": "Subcategory or instrument/currency code.",
+          "maxLength": 80
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note or description.",
+          "maxLength": 250
+        },
+        "amount": {
+          "type": "number",
+          "description": "Transaction amount in IDR (positive)."
+        },
+        "type": {
+          "type": "integer",
+          "description": "0=Expense, 1=Income, 2=Transfer, 3=Investment/Valas."
+        },
+        "action": {
+          "type": "integer",
+          "description": "Optional investment direction: 1=Buy, -1=Sell."
+        },
+        "unit": {
+          "type": "number",
+          "description": "Optional investment units or foreign currency amount."
+        },
+        "price": {
+          "type": "number",
+          "description": "Optional unit price or FX rate in IDR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transaction was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when transaction was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "date",
+        "time",
+        "account",
+        "category",
+        "subcategory",
+        "note",
+        "amount",
+        "type",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BillReminder": {
+      "title": "BillReminder",
+      "description": "Personal E-Bill reminder record with due date, frequency, reminder lead days, and payment status owned by a single user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Authentication UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Bill name (e.g., Listrik PLN, Internet WiFi).",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Bill category.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amount": {
+          "type": "number",
+          "description": "Bill amount in IDR (positive)."
+        },
+        "dueDate": {
+          "type": "string",
+          "description": "Next or current due date in YYYY-MM-DD format.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "frequency": {
+          "type": "string",
+          "description": "Recurrence frequency.",
+          "enum": ["monthly", "weekly", "yearly", "once"]
+        },
+        "remindDaysBefore": {
+          "type": "integer",
+          "description": "Days before due date to highlight reminder (0-30)."
+        },
+        "account": {
+          "type": "string",
+          "description": "Preferred payment account name.",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "description": "Bill status.",
+          "enum": ["unpaid", "paid"]
+        },
+        "lastPaidDate": {
+          "type": "string",
+          "description": "Last paid date YYYY-MM-DD or empty string.",
+          "maxLength": 10
+        },
+        "note": {
+          "type": "string",
+          "description": "Customer ID / VA number or note.",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bill was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when bill was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "title",
+        "category",
+        "amount",
+        "dueDate",
+        "frequency",
+        "remindDaysBefore",
+        "account",
+        "status",
+        "lastPaidDate",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Owner-only user profile and personal configuration document."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": {
+        "$ref": "#/entities/FinancialTransaction"
+      },
+      "description": "Private personal transactions belonging strictly to {userId}."
+    },
+    "/users/{userId}/bills/{billId}": {
+      "schema": {
+        "$ref": "#/entities/BillReminder"
+      },
+      "description": "Private personal E-Bill reminders belonging strictly to {userId}."
+    }
+  }
+}

@@ -127,7 +127,24 @@ export interface Holding {
   currentValue: number | null;
 }
 
-export type NavSection = 'overview' | 'ledger' | 'accounts' | 'investments' | 'spreadsheet';
+export type NavSection = 'overview' | 'ledger' | 'accounts' | 'investments' | 'ebill';
+
+export type BillFrequency = 'monthly' | 'weekly' | 'yearly' | 'once';
+export type BillStatus = 'unpaid' | 'paid';
+
+export interface EBill {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  dueDate: string; // YYYY-MM-DD
+  frequency: BillFrequency;
+  remindDaysBefore: number; // e.g. 0, 1, 3, 7
+  account: string;
+  status: BillStatus;
+  lastPaidDate: string; // YYYY-MM-DD or ''
+  note: string;
+}
 
 export interface ToastMessage {
   id: string;

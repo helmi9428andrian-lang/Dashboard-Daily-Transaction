@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Plus, RefreshCw, X } from 'lucide-react';
 import { FormattedNumberInput } from './FormattedNumberInput';
 import type {
   AccountGroup,
@@ -22,6 +23,12 @@ import {
   nowTimeHHMM,
   todayISO,
 } from '../utils/format';
+import {
+  getWorthfulCategoryMeta,
+  WORTHFUL_SHEET_SPRING,
+  WORTHFUL_SPRING,
+} from './WorthfulPrimitives';
+import { WorthfulDatePicker } from './WorthfulDatePicker';
 
 export interface InvestPrefill {
   category: string;
@@ -88,6 +95,9 @@ function formatConvertedValasUnit(rpAmount: number, rate: number): string {
   return rounded > 0 ? String(rounded) : '';
 }
 
+const INPUT_BASE_CLASS =
+  'w-full bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.07] dark:border-white/[0.1] rounded-2xl px-3.5 py-2.5 text-sm text-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 dark:focus:ring-white/25 transition-shadow';
+
 export const TransactionModal: React.FC<TransactionModalProps> = ({
   open,
   editingTx,
@@ -131,7 +141,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
   const latestValuesRef = useRef({ amount, unit, lastEditedValasField });
   latestValuesRef.current = { amount, unit, lastEditedValasField };
 
-  // Merge account templates + all accounts already used in existing transactions
   const groupedAccounts = useMemo(() => {
     const map = new Map<AccountGroup, string[]>();
     GROUP_ORDER.forEach((g) => map.set(g, []));
@@ -165,7 +174,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     [groupedAccounts]
   );
 
-  // Merge starter category/subcategory templates with existing transaction data
   const categoryMap = useMemo(() => {
     const baseSource =
       type === 1 ? DEFAULT_INCOME_CATEGORY_MAP : DEFAULT_EXPENSE_CATEGORY_MAP;
@@ -336,8 +344,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
     };
   }, [open, type, category, subcategory, action, priceManuallyEdited, liveFx, kurs]);
 
-  if (!open) return null;
-
   const isValas = type === 3 && /^valas$/i.test(category.trim());
   const isSaham = type === 3 && /^saham$/i.test(category.trim());
   const valasCode = subcategory.trim().toUpperCase();
@@ -507,7 +513,6 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
       return;
     }
 
-    // Automatically save newly typed accounts into reusable account templates
     if (
       isCustomAccount &&
       !allKnownAccountNames.some((n) => n.toLowerCase() === cleanAcc.toLowerCase())
@@ -591,500 +596,590 @@ export const TransactionModal: React.FC<TransactionModalProps> = ({
         : '';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="tx-modal-title"
-    >
-      <div className="w-full max-w-lg bg-white dark:bg-[#131929] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <h2 id="tx-modal-title" className="text-lg font-bold text-slate-900 dark:text-white">
-            {editingTx ? 'Edit Transaksi' : 'Tambah Transaksi'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/55 backdrop-blur-md"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="tx-modal-title"
+          onClick={onClose}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 40, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 28, scale: 0.97 }}
+            transition={WORTHFUL_SHEET_SPRING}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-lg bg-white dark:bg-[#141418] border border-black/[0.08] dark:border-white/[0.1] rounded-t-[28px] sm:rounded-[28px] p-5 sm:p-6 shadow-2xl max-h-[92vh] overflow-y-auto"
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+            {/* Mobile grab bar */}
+            <div className="sm:hidden w-10 h-1 rounded-full bg-neutral-300 dark:bg-white/20 mx-auto mb-3" />
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Segmented type switcher */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-800">
-            {TYPE_LABELS.map((item) => (
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-neutral-500 dark:text-neutral-400">
+                  {editingTx ? 'Perbarui Catatan' : 'Catat Aktivitas'}
+                </p>
+                <h2
+                  id="tx-modal-title"
+                  className="text-lg font-extrabold tracking-tight text-neutral-950 dark:text-white"
+                >
+                  {editingTx ? 'Edit Transaksi' : 'Tambah Transaksi'}
+                </h2>
+              </div>
               <button
-                key={item.id}
                 type="button"
-                onClick={() => handleTypeSwitch(item.id)}
-                className={`py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                  type === item.id
-                    ? 'bg-white dark:bg-[#1E263D] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
+                onClick={onClose}
+                aria-label="Tutup dialog"
+                className="p-2 rounded-full bg-neutral-100 dark:bg-white/[0.08] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/[0.14] transition-colors"
               >
-                {item.label}
+                <X className="w-4 h-4" />
               </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <label className="block">
-              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Tanggal
-              </span>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </label>
-
-            <label className="block">
-              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Jam
-              </span>
-              <input
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </label>
-
-            {type === 3 && (
-              <label className="block sm:col-span-2">
-                <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Aksi Investasi
-                </span>
-                <select
-                  value={String(action)}
-                  onChange={(e) => {
-                    setAction(e.target.value === '-1' ? -1 : 1);
-                    setPriceManuallyEdited(false);
-                  }}
-                  className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="1">Beli</option>
-                  <option value="-1">Jual</option>
-                </select>
-              </label>
-            )}
-
-            {/* Account Dropdown */}
-            <div className="block">
-              <label className="block">
-                <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lblAccount}
-                </span>
-                <select
-                  required={!isCustomAccount}
-                  value={accountSelectVal}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v === CUSTOM_VAL) {
-                      setIsCustomAccount(true);
-                      setAccount('');
-                    } else {
-                      setIsCustomAccount(false);
-                      setAccount(v);
-                    }
-                  }}
-                  className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="">— Pilih Akun —</option>
-                  {groupedAccounts.map((grp) => (
-                    <optgroup key={grp.group} label={grp.label}>
-                      {grp.items.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                  <option value={CUSTOM_VAL}>+ Tambah akun baru…</option>
-                </select>
-              </label>
-              {(isCustomAccount || accountSelectVal === CUSTOM_VAL) && (
-                <div className="mt-2 flex gap-1.5">
-                  <input
-                    type="text"
-                    required
-                    value={account}
-                    placeholder="Nama akun (mis. Bank Jago)"
-                    onChange={(e) => setAccount(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-50 dark:bg-[#0B0F1A] border border-indigo-300 dark:border-indigo-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  <select
-                    aria-label="Jenis grup akun baru"
-                    value={customAccountGroup}
-                    onChange={(e) => setCustomAccountGroup(e.target.value as AccountGroup)}
-                    className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100"
-                  >
-                    {GROUP_ORDER.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
             </div>
 
-            {/* Category / Target Account / Instrument Type Dropdown */}
-            <div className="block">
-              <label className="block">
-                <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {lblCategory}
-                </span>
-
-                {type === 2 ? (
-                  <select
-                    required={!isCustomCategory}
-                    value={categorySelectVal}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === CUSTOM_VAL) {
-                        setIsCustomCategory(true);
-                        setCategory('');
-                      } else {
-                        setIsCustomCategory(false);
-                        setCategory(v);
-                      }
-                    }}
-                    className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">— Pilih Akun Tujuan —</option>
-                    {groupedAccounts.map((grp) => (
-                      <optgroup key={grp.group} label={grp.label}>
-                        {grp.items.map((item) => (
-                          <option key={item} value={item}>
-                            {item}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                    <option value={CUSTOM_VAL}>+ Tambah akun tujuan baru…</option>
-                  </select>
-                ) : type === 3 ? (
-                  <select
-                    required={!isCustomCategory}
-                    value={categorySelectVal}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setPriceManuallyEdited(false);
-                      if (v === CUSTOM_VAL) {
-                        setIsCustomCategory(true);
-                        setCategory('');
-                      } else {
-                        setIsCustomCategory(false);
-                        setCategory(v);
-                        setSubcategory(/^valas$/i.test(v) ? 'USD' : '');
-                        setIsCustomSubcategory(false);
-                        if (!/^valas$/i.test(v)) {
-                          setPrice('');
-                        }
-                      }
-                    }}
-                    className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">— Pilih Jenis Instrumen —</option>
-                    {INVEST_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                    <option value={CUSTOM_VAL}>+ Jenis instrumen lain…</option>
-                  </select>
-                ) : (
-                  <select
-                    required={!isCustomCategory}
-                    value={categorySelectVal}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (v === CUSTOM_VAL) {
-                        setIsCustomCategory(true);
-                        setCategory('');
-                        setSubcategory('');
-                      } else {
-                        setIsCustomCategory(false);
-                        setCategory(v);
-                        setSubcategory('');
-                        setIsCustomSubcategory(false);
-                      }
-                    }}
-                    className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">— Pilih Kategori —</option>
-                    {categoryOptions.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                    <option value={CUSTOM_VAL}>+ Tambah kategori baru…</option>
-                  </select>
-                )}
-              </label>
-
-              {(isCustomCategory || categorySelectVal === CUSTOM_VAL) && (
-                <div className="mt-2 flex gap-1.5">
-                  <input
-                    type="text"
-                    required
-                    value={category}
-                    placeholder={
-                      type === 2
-                        ? 'Nama akun tujuan baru'
-                        : type === 3
-                          ? 'Jenis instrumen'
-                          : 'Nama kategori baru'
-                    }
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-50 dark:bg-[#0B0F1A] border border-indigo-300 dark:border-indigo-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                  {type === 2 && (
-                    <select
-                      aria-label="Jenis grup akun tujuan baru"
-                      value={customTargetGroup}
-                      onChange={(e) => setCustomTargetGroup(e.target.value as AccountGroup)}
-                      className="bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1.5 text-xs text-slate-900 dark:text-slate-100"
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Worthful sliding pill segmented type switcher */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-neutral-100 dark:bg-white/[0.06]">
+                {TYPE_LABELS.map((item) => {
+                  const active = type === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleTypeSwitch(item.id)}
+                      className={`relative py-2 px-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap ${
+                        active
+                          ? 'text-neutral-950 dark:text-white'
+                          : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                      }`}
                     >
-                      {GROUP_ORDER.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              )}
-            </div>
+                      {active && (
+                        <motion.span
+                          layoutId="worthful-tx-type-pill"
+                          transition={WORTHFUL_SPRING}
+                          className="absolute inset-0 rounded-xl bg-white dark:bg-[#23232A] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-            {/* Subcategory / Instrument Symbol Dropdown */}
-            {type !== 2 && (
-              <div className="block">
+              {/* Hero Nominal Input for Expense / Income / Transfer */}
+              <div className="rounded-2xl bg-neutral-100/75 dark:bg-white/[0.04] border border-black/[0.05] dark:border-white/[0.08] px-4 py-3">
                 <label className="block">
-                  <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    {lblSubcategory}
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-neutral-500 dark:text-neutral-400 mb-1">
+                    Total Nominal (Rp)
                   </span>
-                  <select
-                    required={type === 3 && !isCustomSubcategory}
-                    value={subcategorySelectVal}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setPriceManuallyEdited(false);
-                      if (v === CUSTOM_VAL) {
-                        setIsCustomSubcategory(true);
-                        setSubcategory('');
-                      } else {
-                        setIsCustomSubcategory(false);
-                        setSubcategory(v);
-                      }
-                    }}
-                    className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">
-                      {type === 3 ? '— Pilih Kode / Aset —' : '— Opsional / Tidak ada —'}
-                    </option>
-                    {subcategoryOptions.map((sub) => {
-                      const label =
-                        isValas ? `${sub} (${getCurrencyInfo(sub).name})` : sub;
+                  <FormattedNumberInput
+                    prefix="Rp"
+                    required
+                    min={1}
+                    value={amount}
+                    placeholder="0"
+                    onValueChange={handleAmountChange}
+                    inputClassName="w-full bg-transparent text-2xl sm:text-3xl font-extrabold font-mono-num tabular-nums tracking-tight text-neutral-950 dark:text-white focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              {/* Tanggal right below nominal so the compact calendar popover opens with ample room */}
+              <div>
+                <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                  Tanggal
+                </span>
+                <WorthfulDatePicker value={date} onChange={setDate} />
+              </div>
+
+              {/* Worthful Visual Category Picker Grid for Expense / Income */}
+              {(type === 0 || type === 1) && (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">
+                      {lblCategory}
+                    </span>
+                    {category && !isCustomCategory && (
+                      <span className="text-[11px] font-bold text-neutral-900 dark:text-white">
+                        {category}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-44 overflow-y-auto pr-0.5">
+                    {categoryOptions.map((cat) => {
+                      const { Icon, box } = getWorthfulCategoryMeta(cat, type);
+                      const selected = !isCustomCategory && category === cat;
                       return (
-                        <option key={sub} value={sub}>
-                          {label}
-                        </option>
+                        <motion.button
+                          key={cat}
+                          type="button"
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() => {
+                            setIsCustomCategory(false);
+                            setCategory(cat);
+                            setSubcategory('');
+                            setIsCustomSubcategory(false);
+                          }}
+                          className={`flex flex-col items-center gap-1.5 p-2 rounded-2xl border text-center transition-colors ${
+                            selected
+                              ? 'border-neutral-950 dark:border-white bg-neutral-100 dark:bg-white/[0.1]'
+                              : 'border-black/[0.05] dark:border-white/[0.07] bg-neutral-50/70 dark:bg-white/[0.02] hover:bg-neutral-100/80 dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          <div
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center ${box}`}
+                          >
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <span className="text-[11px] font-semibold text-neutral-800 dark:text-neutral-200 leading-tight line-clamp-1">
+                            {cat}
+                          </span>
+                        </motion.button>
                       );
                     })}
-                    <option value={CUSTOM_VAL}>
-                      {type === 3 ? '+ Masukkan kode/aset lain…' : '+ Tambah subkategori baru…'}
-                    </option>
-                  </select>
-                </label>
-                {(isCustomSubcategory || subcategorySelectVal === CUSTOM_VAL) && (
-                  <input
-                    type="text"
-                    required={type === 3}
-                    value={subcategory}
-                    placeholder={type === 3 ? 'mis. BBCA, USD, Antam' : 'Nama subkategori baru'}
-                    onChange={(e) => {
-                      setPriceManuallyEdited(false);
-                      setSubcategory(e.target.value);
-                    }}
-                    className="mt-2 w-full bg-slate-50 dark:bg-[#0B0F1A] border border-indigo-300 dark:border-indigo-700 rounded-xl px-3 py-1.5 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                )}
-              </div>
-            )}
-
-            <div className={`block ${type === 2 ? 'sm:col-span-2' : ''}`}>
-              <label className="block">
-                <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Total Nominal (Rp)
-                </span>
-                <FormattedNumberInput
-                  prefix="Rp"
-                  required
-                  min={1}
-                  value={amount}
-                  placeholder="0"
-                  onValueChange={handleAmountChange}
-                  inputClassName="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono-num tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </label>
-            </div>
-
-            {type === 3 && (
-              <>
-                <div className="block">
-                  <label className="block">
-                    <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      {isValas && valasMeta
-                        ? `Jumlah ${valasMeta.code} (${valasMeta.symbol.trim()})`
-                        : isSaham
-                          ? 'Jumlah Lembar (1 lot = 100 lbr)'
-                          : 'Jumlah Unit'}
-                    </span>
-                    <FormattedNumberInput
-                      allowDecimal
-                      required
-                      value={unit}
-                      placeholder="0"
-                      onValueChange={handleUnitChange}
-                      inputClassName="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono-num tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </label>
-                  {isValas && valasMeta && parsedUnit > 0 && (
-                    <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400 font-mono-num tabular-nums">
-                      Hasil konversi: {formatForeignCurrency(parsedUnit, valasMeta.code)} {valasMeta.code}
-                    </span>
-                  )}
-                  {isSaham && parsedUnit > 0 && (
-                    <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">
-                      Setara: {(parsedUnit / 100).toLocaleString('id-ID')} lot
-                    </span>
-                  )}
-                </div>
-
-                <div className="block">
-                  <label className="block">
-                    <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      {isValas && valasMeta
-                        ? `Kurs ${action === -1 ? 'Beli' : 'Jual'} per 1 ${valasMeta.code} (Rp)`
-                        : isSaham
-                          ? 'Harga per Lembar (Rp)'
-                          : 'Harga / Kurs per Unit (Rp)'}
-                    </span>
-                    <FormattedNumberInput
-                      prefix="Rp"
-                      allowDecimal
-                      required
-                      value={price}
-                      placeholder="0"
-                      onValueChange={(str) => handlePriceChange(str, true)}
-                      inputClassName="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-mono-num tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </label>
-                </div>
-
-                {isValas && valasMeta && (
-                  <div className="sm:col-span-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F1A] px-3.5 py-2.5 space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-700 dark:text-slate-200">
-                        {activeLiveFx?.source === 'BNI e-Rate'
-                          ? `Kurs BNI e-Rate (${valasMeta.code})`
-                          : `Referensi Kurs ${valasMeta.code}`}
-                      </span>
-                      <span className="font-mono-num tabular-nums text-slate-600 dark:text-slate-300">
-                        {activeLiveFx?.buy && activeLiveFx?.sell
-                          ? `Jual ${formatRp(activeLiveFx.sell)} · Beli ${formatRp(activeLiveFx.buy)}`
-                          : parsedPrice > 0
-                            ? `${formatRp(parsedPrice)} / 1 ${valasMeta.code}`
-                            : fetchingPrice
-                              ? 'Mengambil kurs BNI…'
-                              : 'Belum ada kurs'}
-                      </span>
-                    </div>
-                    {parsedPrice > 0 && (parsedAmount > 0 || parsedUnit > 0) && (
-                      <div className="text-xs font-mono-num tabular-nums font-semibold text-indigo-600 dark:text-indigo-400">
-                        {parsedAmount > 0 && parsedUnit > 0
-                          ? `${action === -1 ? 'Jual' : 'Beli'}: ${formatRp(parsedAmount)} ⇄ ${formatForeignCurrency(parsedUnit, valasMeta.code)} ${valasMeta.code}`
-                          : ''}
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => {
+                        setIsCustomCategory(true);
+                        setCategory('');
+                        setSubcategory('');
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1.5 p-2 rounded-2xl border border-dashed text-center transition-colors ${
+                        isCustomCategory
+                          ? 'border-neutral-950 dark:border-white bg-neutral-100 dark:bg-white/[0.1]'
+                          : 'border-neutral-300 dark:border-white/20 text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <div className="w-8 h-8 rounded-xl bg-neutral-200/70 dark:bg-white/[0.08] flex items-center justify-center">
+                        <Plus className="w-4 h-4" />
                       </div>
-                    )}
-                    {activeLiveFx?.rateUpdatedAt && (
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Update BNI: {activeLiveFx.rateUpdatedAt}
+                      <span className="text-[11px] font-semibold leading-tight">
+                        Lainnya
+                      </span>
+                    </motion.button>
+                  </div>
+
+                  {isCustomCategory && (
+                    <input
+                      type="text"
+                      required
+                      value={category}
+                      placeholder="Nama kategori baru"
+                      onChange={(e) => setCategory(e.target.value)}
+                      className={`mt-2 ${INPUT_BASE_CLASS}`}
+                    />
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+
+                {type === 3 && (
+                  <label className="block sm:col-span-2">
+                    <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                      Aksi Investasi
+                    </span>
+                    <select
+                      value={String(action)}
+                      onChange={(e) => {
+                        setAction(e.target.value === '-1' ? -1 : 1);
+                        setPriceManuallyEdited(false);
+                      }}
+                      className={INPUT_BASE_CLASS}
+                    >
+                      <option value="1">Beli</option>
+                      <option value="-1">Jual</option>
+                    </select>
+                  </label>
+                )}
+
+                {/* Account Dropdown */}
+                <div className="block">
+                  <label className="block">
+                    <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                      {lblAccount}
+                    </span>
+                    <select
+                      required={!isCustomAccount}
+                      value={accountSelectVal}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v === CUSTOM_VAL) {
+                          setIsCustomAccount(true);
+                          setAccount('');
+                        } else {
+                          setIsCustomAccount(false);
+                          setAccount(v);
+                        }
+                      }}
+                      className={INPUT_BASE_CLASS}
+                    >
+                      <option value="">— Pilih Akun —</option>
+                      {groupedAccounts.map((grp) => (
+                        <optgroup key={grp.group} label={grp.label}>
+                          {grp.items.map((item) => (
+                            <option key={item} value={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                      <option value={CUSTOM_VAL}>+ Tambah akun baru…</option>
+                    </select>
+                  </label>
+                  {(isCustomAccount || accountSelectVal === CUSTOM_VAL) && (
+                    <div className="mt-2 flex gap-1.5">
+                      <input
+                        type="text"
+                        required
+                        value={account}
+                        placeholder="Nama akun (mis. Bank Jago)"
+                        onChange={(e) => setAccount(e.target.value)}
+                        className="flex-1 min-w-0 bg-neutral-100/80 dark:bg-white/[0.05] border border-neutral-400 dark:border-white/25 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900/20"
+                      />
+                      <select
+                        aria-label="Jenis grup akun baru"
+                        value={customAccountGroup}
+                        onChange={(e) => setCustomAccountGroup(e.target.value as AccountGroup)}
+                        className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.1] rounded-xl px-2 py-1.5 text-xs text-neutral-900 dark:text-neutral-100"
+                      >
+                        {GROUP_ORDER.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Target Account (type 2) or Instrument Type (type 3) */}
+                {(type === 2 || type === 3) && (
+                  <div className="block">
+                    <label className="block">
+                      <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                        {lblCategory}
+                      </span>
+
+                      {type === 2 ? (
+                        <select
+                          required={!isCustomCategory}
+                          value={categorySelectVal}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === CUSTOM_VAL) {
+                              setIsCustomCategory(true);
+                              setCategory('');
+                            } else {
+                              setIsCustomCategory(false);
+                              setCategory(v);
+                            }
+                          }}
+                          className={INPUT_BASE_CLASS}
+                        >
+                          <option value="">— Pilih Akun Tujuan —</option>
+                          {groupedAccounts.map((grp) => (
+                            <optgroup key={grp.group} label={grp.label}>
+                              {grp.items.map((item) => (
+                                <option key={item} value={item}>
+                                  {item}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                          <option value={CUSTOM_VAL}>+ Tambah akun tujuan baru…</option>
+                        </select>
+                      ) : (
+                        <select
+                          required={!isCustomCategory}
+                          value={categorySelectVal}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setPriceManuallyEdited(false);
+                            if (v === CUSTOM_VAL) {
+                              setIsCustomCategory(true);
+                              setCategory('');
+                            } else {
+                              setIsCustomCategory(false);
+                              setCategory(v);
+                              setSubcategory(/^valas$/i.test(v) ? 'USD' : '');
+                              setIsCustomSubcategory(false);
+                              if (!/^valas$/i.test(v)) {
+                                setPrice('');
+                              }
+                            }
+                          }}
+                          className={INPUT_BASE_CLASS}
+                        >
+                          <option value="">— Pilih Jenis Instrumen —</option>
+                          {INVEST_TYPES.map((t) => (
+                            <option key={t} value={t}>
+                              {t}
+                            </option>
+                          ))}
+                          <option value={CUSTOM_VAL}>+ Jenis instrumen lain…</option>
+                        </select>
+                      )}
+                    </label>
+
+                    {(isCustomCategory || categorySelectVal === CUSTOM_VAL) && (
+                      <div className="mt-2 flex gap-1.5">
+                        <input
+                          type="text"
+                          required
+                          value={category}
+                          placeholder={
+                            type === 2 ? 'Nama akun tujuan baru' : 'Jenis instrumen'
+                          }
+                          onChange={(e) => setCategory(e.target.value)}
+                          className="flex-1 min-w-0 bg-neutral-100/80 dark:bg-white/[0.05] border border-neutral-400 dark:border-white/25 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-neutral-100 focus:outline-none"
+                        />
+                        {type === 2 && (
+                          <select
+                            aria-label="Jenis grup akun tujuan baru"
+                            value={customTargetGroup}
+                            onChange={(e) =>
+                              setCustomTargetGroup(e.target.value as AccountGroup)
+                            }
+                            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.08] dark:border-white/[0.1] rounded-xl px-2 py-1.5 text-xs text-neutral-900 dark:text-neutral-100"
+                          >
+                            {GROUP_ORDER.map((g) => (
+                              <option key={g} value={g}>
+                                {g}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
 
-                <div className="sm:col-span-2 flex flex-wrap gap-2">
-                  {isSaham ? (
-                    <button
-                      type="button"
-                      onClick={handleFillLiveStockPrice}
-                      disabled={fetchingPrice}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 disabled:opacity-60 transition-colors"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${fetchingPrice ? 'animate-spin' : ''}`} />
-                      <span>
-                        Ambil Harga Live IHSG ({subcategory.trim().toUpperCase() || 'Emiten'})
+                {/* Subcategory / Instrument Symbol Dropdown */}
+                {type !== 2 && (
+                  <div className="block">
+                    <label className="block">
+                      <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                        {lblSubcategory}
                       </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleFillBniRate}
-                      disabled={fetchingPrice}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 disabled:opacity-60 transition-colors"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${fetchingPrice ? 'animate-spin' : ''}`} />
-                      <span>
-                        Perbarui Kurs BNI Live ({subcategory.trim().toUpperCase() || 'Valas'})
-                      </span>
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
+                      <select
+                        required={type === 3 && !isCustomSubcategory}
+                        value={subcategorySelectVal}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          setPriceManuallyEdited(false);
+                          if (v === CUSTOM_VAL) {
+                            setIsCustomSubcategory(true);
+                            setSubcategory('');
+                          } else {
+                            setIsCustomSubcategory(false);
+                            setSubcategory(v);
+                          }
+                        }}
+                        className={INPUT_BASE_CLASS}
+                      >
+                        <option value="">
+                          {type === 3 ? '— Pilih Kode / Aset —' : '— Opsional / Tidak ada —'}
+                        </option>
+                        {subcategoryOptions.map((sub) => {
+                          const label = isValas
+                            ? `${sub} (${getCurrencyInfo(sub).name})`
+                            : sub;
+                          return (
+                            <option key={sub} value={sub}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                        <option value={CUSTOM_VAL}>
+                          {type === 3
+                            ? '+ Masukkan kode/aset lain…'
+                            : '+ Tambah subkategori baru…'}
+                        </option>
+                      </select>
+                    </label>
+                    {(isCustomSubcategory || subcategorySelectVal === CUSTOM_VAL) && (
+                      <input
+                        type="text"
+                        required={type === 3}
+                        value={subcategory}
+                        placeholder={
+                          type === 3 ? 'mis. BBCA, USD, Antam' : 'Nama subkategori baru'
+                        }
+                        onChange={(e) => {
+                          setPriceManuallyEdited(false);
+                          setSubcategory(e.target.value);
+                        }}
+                        className="mt-2 w-full bg-neutral-100/80 dark:bg-white/[0.05] border border-neutral-400 dark:border-white/25 rounded-xl px-3 py-1.5 text-xs text-neutral-950 dark:text-neutral-100 focus:outline-none"
+                      />
+                    )}
+                  </div>
+                )}
 
-            <label className="block sm:col-span-2">
-              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Catatan
-              </span>
-              <input
-                type="text"
-                value={note}
-                placeholder="Keterangan tambahan…"
-                onChange={(e) => setNote(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#0B0F1A] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </label>
-          </div>
+                {type === 3 && (
+                  <>
+                    <div className="block">
+                      <label className="block">
+                        <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                          {isValas && valasMeta
+                            ? `Jumlah ${valasMeta.code} (${valasMeta.symbol.trim()})`
+                            : isSaham
+                              ? 'Jumlah Lembar (1 lot = 100 lbr)'
+                              : 'Jumlah Unit'}
+                        </span>
+                        <FormattedNumberInput
+                          allowDecimal
+                          required
+                          value={unit}
+                          placeholder="0"
+                          onValueChange={handleUnitChange}
+                          inputClassName={`${INPUT_BASE_CLASS} font-mono-num tabular-nums`}
+                        />
+                      </label>
+                      {isValas && valasMeta && parsedUnit > 0 && (
+                        <span className="mt-1 block text-xs text-neutral-500 dark:text-neutral-400 font-mono-num tabular-nums">
+                          Hasil konversi: {formatForeignCurrency(parsedUnit, valasMeta.code)}{' '}
+                          {valasMeta.code}
+                        </span>
+                      )}
+                      {isSaham && parsedUnit > 0 && (
+                        <span className="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">
+                          Setara: {(parsedUnit / 100).toLocaleString('id-ID')} lot
+                        </span>
+                      )}
+                    </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
-            >
-              Simpan Transaksi
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+                    <div className="block">
+                      <label className="block">
+                        <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                          {isValas && valasMeta
+                            ? `Kurs ${action === -1 ? 'Beli' : 'Jual'} per 1 ${valasMeta.code} (Rp)`
+                            : isSaham
+                              ? 'Harga per Lembar (Rp)'
+                              : 'Harga / Kurs per Unit (Rp)'}
+                        </span>
+                        <FormattedNumberInput
+                          prefix="Rp"
+                          allowDecimal
+                          required
+                          value={price}
+                          placeholder="0"
+                          onValueChange={(str) => handlePriceChange(str, true)}
+                          inputClassName={`${INPUT_BASE_CLASS} font-mono-num tabular-nums`}
+                        />
+                      </label>
+                    </div>
+
+                    {isValas && valasMeta && (
+                      <div className="sm:col-span-2 rounded-2xl worthful-tile-sky px-4 py-3 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-neutral-900 dark:text-white">
+                            {activeLiveFx?.source === 'BNI e-Rate'
+                              ? `Kurs BNI e-Rate (${valasMeta.code})`
+                              : `Referensi Kurs ${valasMeta.code}`}
+                          </span>
+                          <span className="font-mono-num tabular-nums text-neutral-600 dark:text-neutral-300">
+                            {activeLiveFx?.buy && activeLiveFx?.sell
+                              ? `Jual ${formatRp(activeLiveFx.sell)} · Beli ${formatRp(activeLiveFx.buy)}`
+                              : parsedPrice > 0
+                                ? `${formatRp(parsedPrice)} / 1 ${valasMeta.code}`
+                                : fetchingPrice
+                                  ? 'Mengambil kurs BNI…'
+                                  : 'Belum ada kurs'}
+                          </span>
+                        </div>
+                        {parsedPrice > 0 && (parsedAmount > 0 || parsedUnit > 0) && (
+                          <div className="text-xs font-mono-num tabular-nums font-bold text-sky-700 dark:text-sky-300">
+                            {parsedAmount > 0 && parsedUnit > 0
+                              ? `${action === -1 ? 'Jual' : 'Beli'}: ${formatRp(parsedAmount)} ⇄ ${formatForeignCurrency(parsedUnit, valasMeta.code)} ${valasMeta.code}`
+                              : ''}
+                          </div>
+                        )}
+                        {activeLiveFx?.rateUpdatedAt && (
+                          <div className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Update BNI: {activeLiveFx.rateUpdatedAt}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="sm:col-span-2 flex flex-wrap gap-2">
+                      {isSaham ? (
+                        <button
+                          type="button"
+                          onClick={handleFillLiveStockPrice}
+                          disabled={fetchingPrice}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-100 dark:bg-white/[0.06] text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-white/[0.1] disabled:opacity-60 transition-colors"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${fetchingPrice ? 'animate-spin' : ''}`}
+                          />
+                          <span>
+                            Ambil Harga Live IHSG (
+                            {subcategory.trim().toUpperCase() || 'Emiten'})
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleFillBniRate}
+                          disabled={fetchingPrice}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-100 dark:bg-white/[0.06] text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-white/[0.1] disabled:opacity-60 transition-colors"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 ${fetchingPrice ? 'animate-spin' : ''}`}
+                          />
+                          <span>
+                            Perbarui Kurs BNI Live (
+                            {subcategory.trim().toUpperCase() || 'Valas'})
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <label className="block sm:col-span-2">
+                  <span className="block text-xs font-semibold text-neutral-600 dark:text-neutral-300 mb-1">
+                    Catatan
+                  </span>
+                  <input
+                    type="text"
+                    value={note}
+                    placeholder="Keterangan tambahan…"
+                    onChange={(e) => setNote(e.target.value)}
+                    className={INPUT_BASE_CLASS}
+                  />
+                </label>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors"
+                >
+                  Batal
+                </button>
+                <motion.button
+                  type="submit"
+                  whileTap={{ scale: 0.96 }}
+                  transition={WORTHFUL_SPRING}
+                  className="px-5 py-2.5 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors"
+                >
+                  Simpan Transaksi
+                </motion.button>
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

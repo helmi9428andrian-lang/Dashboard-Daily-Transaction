@@ -613,3 +613,372 @@ export function createSampleTransactions(): Transaction[] {
     { id: 'dum-52', date: dayStr(m0, 22, true), time: '10:00', account: 'Seabank', category: 'Dividen', subcategory: 'Bunga Tabungan', note: 'Bunga tabungan bulanan', amount: 105000, type: 1 },
   ];
 }
+
+export interface NetWorthPoint {
+  month: string;
+  label: string;
+  cash: number;
+  invest: number;
+  total: number;
+}
+
+export interface NetWorthSummary {
+  totalNetWorth: number;
+  cashBalance: number;
+  investMarketValue: number;
+  investCostBasis: number;
+  monthDelta: number;
+  monthDeltaPct: number | null;
+  points: NetWorthPoint[];
+}
+
+const MONTH_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+export function computeNetWorthSeries(
+  allTransactions: Transaction[],
+  config: AppConfig
+): NetWorthSummary {
+  const holdings = computeHoldings(allTransactions, config);
+  const investMarketValue = holdings.reduce(
+    (sum, h) => sum + (h.currentValue !== null ? h.currentValue : h.costBasis),
+    0
+  );
+  const investCostBasis = holdings.reduce((sum, h) => sum + h.costBasis, 0);
+
+  const sorted = [...allTransactions].sort((a, b) =>
+    `${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1
+  );
+
+  if (sorted.length === 0) {
+    return {
+      totalNetWorth: 0,
+      cashBalance: 0,
+      investMarketValue: 0,
+      investCostBasis: 0,
+      monthDelta: 0,
+      monthDeltaPct: null,
+      points: [],
+    };
+  }
+
+  const monthMap = new Map<string, { cash: number; invest: number }>();
+  let runningCash = 0;
+  let runningInvestCost = 0;
+
+  for (const tx of sorted) {
+    const ym = tx.date.slice(0, 7);
+    if (tx.type === 1) {
+      runningCash += tx.amount;
+    } else if (tx.type === 0) {
+      runningCash -= tx.amount;
+    } else if (tx.type === 3) {
+      const signed = (tx.action === -1 ? -1 : 1) * tx.amount;
+      runningCash -= signed;
+      runningInvestCost = Math.max(0, runningInvestCost + signed);
+    }
+    monthMap.set(ym, { cash: runningCash, invest: runningInvestCost });
+  }
+
+  const months = Array.from(monthMap.keys()).sort();
+  const points: NetWorthPoint[] = months.map((ym, idx) => {
+    const snap = monthMap.get(ym)!;
+    const isLatest = idx === months.length - 1;
+    const investVal = isLatest ? investMarketValue : snap.invest;
+    const mIdx = Math.max(0, Math.min(11, parseInt(ym.slice(5, 7), 10) - 1));
+    return {
+      month: ym,
+      label: `${MONTH_SHORT_ID[mIdx]} '${ym.slice(2, 4)}`,
+      cash: snap.cash,
+      invest: investVal,
+      total: snap.cash + investVal,
+    };
+  });
+
+  const latest = points[points.length - 1];
+  const prev = points.length >= 2 ? points[points.length - 2] : null;
+  const monthDelta = prev ? latest.total - prev.total : latest.total;
+  const monthDeltaPct =
+    prev && Math.abs(prev.total) > 0 ? (monthDelta / Math.abs(prev.total)) * 100 : null;
+
+  return {
+    totalNetWorth: latest.total,
+    cashBalance: runningCash,
+    investMarketValue,
+    investCostBasis,
+    monthDelta,
+    monthDeltaPct,
+    points,
+  };
+}
+
+export interface HeatmapDayCell {
+  date: string;
+  amount: number;
+  txCount: number;
+  level: 0 | 1 | 2 | 3 | 4;
+  inRange: boolean;
+}
+
+export interface HeatmapWeekColumn {
+  weekIndex: number;
+  monthLabel: string;
+  days: HeatmapDayCell[];
+}
+
+export interface SpendingHeatmapData {
+  weeks: HeatmapWeekColumn[];
+  totalSpent: number;
+  activeDays: number;
+  maxDayAmount: number;
+  maxDayDate: string;
+}
+
+export function computeSpendingHeatmap(
+  cashflowRows: Transaction[],
+  endDateISO?: string,
+  weeksCount = 18
+): SpendingHeatmapData {
+  const dailyMap = new Map<string, { amount: number; count: number }>();
+  for (const tx of cashflowRows) {
+    if (tx.type !== 0) continue;
+    const cur = dailyMap.get(tx.date) || { amount: 0, count: 0 };
+    cur.amount += tx.amount;
+    cur.count += 1;
+    dailyMap.set(tx.date, cur);
+  }
+
+  const endStr =
+    endDateISO ||
+    Array.from(dailyMap.keys()).sort().pop() ||
+    todayISO();
+  const endDate = new Date(`${endStr}T00:00:00Z`);
+  // Align end week to Sunday (Mon=0 ... Sun=6)
+  const endDow = (endDate.getUTCDay() + 6) % 7;
+  const gridEnd = new Date(endDate.getTime() + (6 - endDow) * 864e5);
+  const totalDays = weeksCount * 7;
+  const gridStart = new Date(gridEnd.getTime() - (totalDays - 1) * 864e5);
+
+  const nonZeroValues: number[] = [];
+  let totalSpent = 0;
+  let maxDayAmount = 0;
+  let maxDayDate = '';
+
+  const rawCells: { date: string; amount: number; count: number; inRange: boolean }[] = [];
+  for (let i = 0; i < totalDays; i++) {
+    const cur = new Date(gridStart.getTime() + i * 864e5);
+    const iso = cur.toISOString().slice(0, 10);
+    const inRange = cur <= endDate;
+    const entry = dailyMap.get(iso);
+    const amount = entry?.amount || 0;
+    const count = entry?.count || 0;
+    if (inRange && amount > 0) {
+      nonZeroValues.push(amount);
+      totalSpent += amount;
+      if (amount > maxDayAmount) {
+        maxDayAmount = amount;
+        maxDayDate = iso;
+      }
+    }
+    rawCells.push({ date: iso, amount, count, inRange });
+  }
+
+  const sortedVals = [...nonZeroValues].sort((a, b) => a - b);
+  const q1 = sortedVals[Math.floor(sortedVals.length * 0.25)] || 0;
+  const q2 = sortedVals[Math.floor(sortedVals.length * 0.5)] || 0;
+  const q3 = sortedVals[Math.floor(sortedVals.length * 0.75)] || 0;
+
+  const getLevel = (amount: number): 0 | 1 | 2 | 3 | 4 => {
+    if (amount <= 0) return 0;
+    if (amount <= q1) return 1;
+    if (amount <= q2) return 2;
+    if (amount <= q3) return 3;
+    return 4;
+  };
+
+  const weeks: HeatmapWeekColumn[] = [];
+  let lastMonthLabeled = '';
+  for (let w = 0; w < weeksCount; w++) {
+    const slice = rawCells.slice(w * 7, w * 7 + 7);
+    const firstValid = slice.find((c) => c.date);
+    const ym = firstValid ? firstValid.date.slice(0, 7) : '';
+    let monthLabel = '';
+    if (ym && ym !== lastMonthLabeled) {
+      const mIdx = Math.max(0, Math.min(11, parseInt(ym.slice(5, 7), 10) - 1));
+      monthLabel = MONTH_SHORT_ID[mIdx];
+      lastMonthLabeled = ym;
+    }
+
+    weeks.push({
+      weekIndex: w,
+      monthLabel,
+      days: slice.map((c) => ({
+        date: c.date,
+        amount: c.amount,
+        txCount: c.count,
+        level: getLevel(c.amount),
+        inRange: c.inRange,
+      })),
+    });
+  }
+
+  return {
+    weeks,
+    totalSpent,
+    activeDays: nonZeroValues.length,
+    maxDayAmount,
+    maxDayDate,
+  };
+}
+
+export interface BankCardVisualTheme {
+  gradient: string;
+  brandLabel: string;
+  groupLabel: string;
+  maskedDigits: string;
+  chipTone: 'gold' | 'silver';
+}
+
+function deterministicLast4(name: string): string {
+  let hash = 1337;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash * 31 + name.charCodeAt(i)) % 10000;
+  }
+  return String(Math.abs(hash)).padStart(4, '0');
+}
+
+export function getBankCardVisualTheme(
+  accountName: string,
+  isInvestment = false
+): BankCardVisualTheme {
+  const n = accountName.toLowerCase();
+  const maskedDigits = deterministicLast4(accountName);
+
+  if (/bca/i.test(n)) {
+    return {
+      gradient: 'from-[#0F4C97] via-[#1363DF] to-[#082A5C]',
+      brandLabel: 'BCA',
+      groupLabel: 'Rekening Bank',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/mandiri/i.test(n)) {
+    return {
+      gradient: 'from-[#0A2540] via-[#123D6E] to-[#1D4E89]',
+      brandLabel: 'MANDIRI',
+      groupLabel: 'Rekening Bank',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/bni\s*valas/i.test(n)) {
+    return {
+      gradient: 'from-[#0F3D3E] via-[#135D5E] to-[#0A2324]',
+      brandLabel: 'BNI VALAS',
+      groupLabel: 'Investasi & Valas',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/bni/i.test(n)) {
+    return {
+      gradient: 'from-[#0E5E6F] via-[#12798F] to-[#083B47]',
+      brandLabel: 'BNI',
+      groupLabel: 'Rekening Bank',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/seabank/i.test(n)) {
+    return {
+      gradient: 'from-[#E85D04] via-[#F48C06] to-[#D00000]',
+      brandLabel: 'SEABANK',
+      groupLabel: 'Bank Digital',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+  if (/jago/i.test(n)) {
+    return {
+      gradient: 'from-[#5A189A] via-[#7B2CBF] to-[#3C096C]',
+      brandLabel: 'JAGO',
+      groupLabel: 'Bank Digital',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/gopay/i.test(n)) {
+    return {
+      gradient: 'from-[#0284C7] via-[#0EA5E9] to-[#0369A1]',
+      brandLabel: 'GOPAY',
+      groupLabel: 'E-Wallet',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+  if (/ovo/i.test(n)) {
+    return {
+      gradient: 'from-[#4338CA] via-[#6D28D9] to-[#312E81]',
+      brandLabel: 'OVO',
+      groupLabel: 'E-Wallet',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+  if (/dana/i.test(n)) {
+    return {
+      gradient: 'from-[#1D4ED8] via-[#2563EB] to-[#1E40AF]',
+      brandLabel: 'DANA',
+      groupLabel: 'E-Wallet',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+  if (/shopee/i.test(n)) {
+    return {
+      gradient: 'from-[#DC2626] via-[#EA580C] to-[#B91C1C]',
+      brandLabel: 'SHOPEEPAY',
+      groupLabel: 'E-Wallet',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+  if (/bibit/i.test(n)) {
+    return {
+      gradient: 'from-[#047857] via-[#059669] to-[#064E3B]',
+      brandLabel: 'BIBIT',
+      groupLabel: 'Investasi',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/rdn|sekuritas|stockbit|ajaib|ipot|mirae/i.test(n)) {
+    return {
+      gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]',
+      brandLabel: 'RDN',
+      groupLabel: 'Pasar Modal',
+      maskedDigits,
+      chipTone: 'gold',
+    };
+  }
+  if (/tunai|cash|dompet/i.test(n)) {
+    return {
+      gradient: 'from-[#334155] via-[#475569] to-[#1E293B]',
+      brandLabel: 'TUNAI',
+      groupLabel: 'Kas Tunai',
+      maskedDigits,
+      chipTone: 'silver',
+    };
+  }
+
+  return {
+    gradient: isInvestment
+      ? 'from-[#1E1B4B] via-[#312E81] to-[#111827]'
+      : 'from-[#1F2937] via-[#374151] to-[#111827]',
+    brandLabel: accountName.slice(0, 8).toUpperCase(),
+    groupLabel: isInvestment ? 'Investasi' : 'Akun Keuangan',
+    maskedDigits,
+    chipTone: isInvestment ? 'gold' : 'silver',
+  };
+}
+
