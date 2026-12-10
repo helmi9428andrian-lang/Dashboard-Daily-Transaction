@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
 import {
-  Database,
   FileSpreadsheet,
   Moon,
   Plus,
@@ -33,22 +31,30 @@ import { Sidebar, TopNavigationBar, UserAccountMenu } from './components/Sidebar
 import { SpendingHeatmapChart } from './components/SpendingHeatmapChart';
 import { TransactionModal, type InvestPrefill } from './components/TransactionModal';
 import { WORTHFUL_SPRING } from './components/WorthfulPrimitives';
-import { auth } from './firebase';
 import {
-  batchAddTransactions,
-  clearAllUserTransactions,
+  consumeLegacyTransactions,
   DEFAULT_WATCHLIST,
-  deleteBillById,
-  deleteTransactionById,
-  ensureUserAccountDoc,
-  replaceAllUserTransactions,
-  saveUserConfig,
-  subscribeUserBills,
-  subscribeUserConfig,
-  subscribeUserTransactions,
-  upsertBill,
-  upsertTransaction,
-} from './services/firestoreFinance';
+  deleteProfileData,
+  downloadProfileBackupJson,
+  generateLocalId,
+  hashProfilePin,
+  loadActiveProfileId,
+  loadProfileBills,
+  loadProfileConfig,
+  loadProfiles,
+  loadProfileTransactions,
+  makeDefaultConfig,
+  parseProfileBackupJson,
+  PROFILE_COLORS,
+  sanitizeBillRecord,
+  sanitizeTransactionRecord,
+  saveActiveProfileId,
+  saveProfileBills,
+  saveProfileConfig,
+  saveProfiles,
+  saveProfileTransactions,
+  verifyProfilePin,
+} from './services/localProfiles';
 import type {
   AccountTemplateItem,
   AppConfig,
@@ -62,6 +68,7 @@ import type {
   ToastMessage,
   Transaction,
   TransactionType,
+  UserProfile,
 } from './types/finance';
 import {
   applyChartFilters,
@@ -74,7 +81,6 @@ import {
   computeStats,
   createSampleTransactions,
   DEFAULT_ACCOUNT_TEMPLATES,
-  DEFAULT_KURS,
   filterByPeriod,
   generateInsights,
   isCashflowTx,
@@ -88,34 +94,24 @@ import {
   exportTransactionsExcel,
 } from './utils/spreadsheet';
 
-const LS_TX_KEY = 'artha_transactions_v2';
 const LS_THEME_KEY = 'artha_theme_v1';
 
-function loadStorage<T>(key: string, fallback: T): T {
+function loadThemeStorage(): 'dark' | 'light' | null {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const raw = localStorage.getItem(LS_THEME_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as 'dark' | 'light' | null;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-function saveStorage<T>(key: string, val: T): void {
+function saveThemeStorage(val: 'dark' | 'light'): void {
   try {
-    localStorage.setItem(key, JSON.stringify(val));
+    localStorage.setItem(LS_THEME_KEY, JSON.stringify(val));
   } catch {
     // Ignore storage quota errors
   }
-}
-
-function makeDefaultConfig(): AppConfig {
-  return {
-    prices: {},
-    kurs: { ...DEFAULT_KURS },
-    watchlist: DEFAULT_WATCHLIST,
-    accountTemplates: DEFAULT_ACCOUNT_TEMPLATES,
-  };
 }
 
 const SECTION_TITLES: Record<NavSection, string> = {
@@ -152,10 +148,21 @@ function advanceDueDateISO(dueDate: string, freq: BillFrequency): string {
 }
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [authUser, setAuthUser] = useState<User | null>(null);
-  const [accountReady, setAccountReady] = useState(false);
-  const [cloudLoading, setCloudLoading] = useState(false);
+  const [profiles, setProfiles] = useState<UserProfile[]>(() => loadProfiles());
+  const [activeProfileId, setActiveProfileId] = useState<string | null>(() => {
+    const loaded = loadProfiles();
+    const savedId = loadActiveProfileId();
+    if (savedId && loaded.some((p) => p.id === savedId)) return savedId;
+    return loaded[0]?.id ?? null;
+  });
+  const [unlockedProfileId, setUnlockedProfileId] = useState<string | null>(() => {
+    const loaded = loadProfiles();
+    const savedId = loadActiveProfileId();
+    const target = (savedId && loaded.find((p) => p.id === savedId)) || loaded[0] || null;
+    if (target && !target.pinHash) return target.id;
+    return null;
+  });
+  const [gateOpen, setGateOpen] = useState<boolean>(false);
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [bills, setBills] = useState<EBill[]>([]);
@@ -163,12 +170,8 @@ export default function App() {
   const configRef = useRef<AppConfig>(config);
   configRef.current = config;
 
-  const [legacyLocalTxs, setLegacyLocalTxs] = useState<Transaction[]>(() =>
-    loadStorage<Transaction[]>(LS_TX_KEY, [])
-  );
-
   const [isDark, setIsDark] = useState<boolean>(() => {
-    const saved = loadStorage<'dark' | 'light' | null>(LS_THEME_KEY, null);
+    const saved = loadThemeStorage();
     if (saved) return saved === 'dark';
     return typeof window !== 'undefined' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -233,85 +236,57 @@ export default function App() {
     }, 4200);
   }, []);
 
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) || null,
+    [profiles, activeProfileId]
+  );
+
+  const isDashboardUnlocked = Boolean(
+    !gateOpen && activeProfile && unlockedProfileId === activeProfile.id
+  );
+
   // Sync dark class
   useEffect(() => {
     const root = document.documentElement;
     if (isDark) root.classList.add('dark');
     else root.classList.remove('dark');
-    saveStorage(LS_THEME_KEY, isDark ? 'dark' : 'light');
+    saveThemeStorage(isDark ? 'dark' : 'light');
   }, [isDark]);
 
-  // Listen to Firebase Auth state
+  // Load isolated profile dataset whenever active unlocked profile changes
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setAuthUser(user);
-      setAuthReady(true);
-      if (!user) {
-        setAccountReady(false);
-        setCloudLoading(false);
-        setTransactions([]);
-        setBills([]);
-        setConfig(makeDefaultConfig());
-      }
-    });
-    return () => unsub();
-  }, []);
+    if (!isDashboardUnlocked || !activeProfile) {
+      setTransactions([]);
+      setBills([]);
+      setConfig(makeDefaultConfig());
+      return;
+    }
 
-  // Ensure user's parent Firestore profile exists before subscribing to subcollections
-  useEffect(() => {
-    if (!authUser) return;
-    let cancelled = false;
-    setCloudLoading(true);
-    setAccountReady(false);
-
-    ensureUserAccountDoc(authUser, makeDefaultConfig())
-      .then(() => {
-        if (!cancelled) {
-          setAccountReady(true);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setCloudLoading(false);
-          notify('error', err instanceof Error ? err.message : 'Gagal menyiapkan akun cloud.');
-        }
+    const pid = activeProfile.id;
+    let loadedTxs = loadProfileTransactions(pid);
+    const legacy = consumeLegacyTransactions();
+    if (legacy.length > 0) {
+      const existingKeys = new Set(loadedTxs.map(dedupKey));
+      const extra = legacy.filter((tx) => {
+        const k = dedupKey(tx);
+        if (existingKeys.has(k)) return false;
+        existingKeys.add(k);
+        return true;
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [authUser, notify]);
-
-  // Subscribe to owner-isolated Firestore config & transactions when authenticated & ready
-  useEffect(() => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
-    let firstTxSnapshot = true;
-
-    const unsubCfg = subscribeUserConfig(uid, (nextCfg) => {
-      setConfig(nextCfg);
-    });
-
-    const unsubTx = subscribeUserTransactions(uid, (nextTxs) => {
-      setTransactions(nextTxs);
-      if (firstTxSnapshot) {
-        firstTxSnapshot = false;
-        setCloudLoading(false);
+      if (extra.length > 0) {
+        loadedTxs = [...loadedTxs, ...extra];
+        saveProfileTransactions(pid, loadedTxs);
       }
-    });
+    }
 
-    const unsubBills = subscribeUserBills(uid, (nextBills) => {
-      setBills(nextBills);
-    });
+    setTransactions(loadedTxs);
+    setBills(loadProfileBills(pid));
+    setConfig(loadProfileConfig(pid));
+    setExpandedDays({});
+    setHighlightedDay(null);
+  }, [isDashboardUnlocked, activeProfile]);
 
-    return () => {
-      unsubCfg();
-      unsubTx();
-      unsubBills();
-    };
-  }, [authUser, accountReady]);
-
-  // Keep non-custom period aligned as cloud transactions load or change
+  // Keep non-custom period aligned as transactions load or change
   useEffect(() => {
     if (preset !== 'custom') {
       setPeriod(resolvePresetRange(preset, transactions));
@@ -323,13 +298,11 @@ export default function App() {
       const next = updater(configRef.current);
       if (!next) return;
       setConfig(next);
-      if (authUser && accountReady) {
-        void saveUserConfig(authUser.uid, next).catch((err) => {
-          notify('error', err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
-        });
+      if (activeProfile && unlockedProfileId === activeProfile.id) {
+        saveProfileConfig(activeProfile.id, next);
       }
     },
-    [accountReady, authUser, notify]
+    [activeProfile, unlockedProfileId]
   );
 
   // Derived financial datasets
@@ -574,19 +547,19 @@ export default function App() {
     [fxCodes, notify, stockSymbolKeys, updateAndPersistConfig]
   );
 
-  // Fetch live market data once authenticated & account ready, then every 60s
+  // Fetch live market data once profile is unlocked, then every 60s
   useEffect(() => {
-    if (!authUser || !accountReady) return;
+    if (!isDashboardUnlocked) return;
     void fetchLiveMarketData(false);
-  }, [authUser, accountReady, fetchLiveMarketData]);
+  }, [isDashboardUnlocked, fetchLiveMarketData]);
 
   useEffect(() => {
-    if (!authUser || !accountReady || !autoTrackLive) return;
+    if (!isDashboardUnlocked || !autoTrackLive) return;
     const timer = window.setInterval(() => {
       void fetchLiveMarketData(false);
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [authUser, accountReady, autoTrackLive, fetchLiveMarketData]);
+  }, [isDashboardUnlocked, autoTrackLive, fetchLiveMarketData]);
 
   const investmentsInPeriod = useMemo(
     () =>
@@ -628,30 +601,33 @@ export default function App() {
     setTxModalOpen(true);
   };
 
-  const handleSaveTx = async (data: Omit<Transaction, 'id'>, editId: string | null) => {
-    if (!authUser || !accountReady) return;
-    try {
-      await upsertTransaction(authUser.uid, data, editId);
-      setTxModalOpen(false);
-      setEditingTx(null);
-      notify(
-        'success',
-        editId
-          ? data.type === 3
-            ? 'Transaksi diperbarui di Instrumen Investasi.'
-            : 'Transaksi berhasil diperbarui.'
-          : data.type === 3
-            ? 'Transaksi langsung dicatat ke Instrumen Investasi.'
-            : 'Transaksi baru berhasil disimpan ke akun Anda.'
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
-    }
+  const handleSaveTx = (data: Omit<Transaction, 'id'>, editId: string | null) => {
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const record = sanitizeTransactionRecord(data, editId || generateLocalId('tx'));
+    setTransactions((prev) => {
+      const next = editId
+        ? prev.map((t) => (t.id === editId ? record : t))
+        : [record, ...prev];
+      saveProfileTransactions(activeProfile.id, next);
+      return next;
+    });
+    setTxModalOpen(false);
+    setEditingTx(null);
+    notify(
+      'success',
+      editId
+        ? data.type === 3
+          ? 'Transaksi diperbarui di Instrumen Investasi.'
+          : 'Transaksi berhasil diperbarui.'
+        : data.type === 3
+          ? 'Transaksi langsung dicatat ke Instrumen Investasi.'
+          : 'Transaksi baru berhasil disimpan ke profil Anda.'
+    );
   };
 
   const handleRequestDeleteTx = (tx: Transaction) => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const pid = activeProfile.id;
     setConfirmState({
       open: true,
       title: 'Hapus Transaksi',
@@ -660,13 +636,12 @@ export default function App() {
       danger: true,
       onConfirm: () => {
         setConfirmState((s) => ({ ...s, open: false }));
-        void deleteTransactionById(uid, tx.id)
-          .then(() => {
-            notify('info', 'Transaksi telah dihapus.');
-          })
-          .catch((err) => {
-            notify('error', err instanceof Error ? err.message : 'Gagal menghapus transaksi.');
-          });
+        setTransactions((prev) => {
+          const next = prev.filter((item) => item.id !== tx.id);
+          saveProfileTransactions(pid, next);
+          return next;
+        });
+        notify('info', 'Transaksi telah dihapus.');
       },
     });
   };
@@ -679,22 +654,25 @@ export default function App() {
     }).length;
   }, [bills]);
 
-  const handleSaveBill = async (billData: Omit<EBill, 'id'>, editId: string | null) => {
-    if (!authUser || !accountReady) return;
-    try {
-      await upsertBill(authUser.uid, billData, editId);
-      notify(
-        'success',
-        editId ? 'Pengingat tagihan diperbarui.' : 'Pengingat E-Bill baru ditambahkan.'
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal menyimpan tagihan.');
-    }
+  const handleSaveBill = (billData: Omit<EBill, 'id'>, editId: string | null) => {
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const record = sanitizeBillRecord(billData, editId || generateLocalId('bill'));
+    setBills((prev) => {
+      const next = editId
+        ? prev.map((b) => (b.id === editId ? record : b))
+        : [...prev, record];
+      saveProfileBills(activeProfile.id, next);
+      return next;
+    });
+    notify(
+      'success',
+      editId ? 'Pengingat tagihan diperbarui.' : 'Pengingat E-Bill baru ditambahkan.'
+    );
   };
 
   const handleDeleteBill = (bill: EBill) => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const pid = activeProfile.id;
     setConfirmState({
       open: true,
       title: 'Hapus Pengingat Tagihan',
@@ -703,142 +681,145 @@ export default function App() {
       danger: true,
       onConfirm: () => {
         setConfirmState((s) => ({ ...s, open: false }));
-        void deleteBillById(uid, bill.id)
-          .then(() => {
-            notify('info', `Tagihan "${bill.title}" telah dihapus.`);
-          })
-          .catch((err) => {
-            notify('error', err instanceof Error ? err.message : 'Gagal menghapus tagihan.');
-          });
+        setBills((prev) => {
+          const next = prev.filter((b) => b.id !== bill.id);
+          saveProfileBills(pid, next);
+          return next;
+        });
+        notify('info', `Tagihan "${bill.title}" telah dihapus.`);
       },
     });
   };
 
-  const handlePayBill = async (
+  const handlePayBill = (
     bill: EBill,
     opts: { account: string; recordExpense: boolean; advanceRecurring: boolean }
   ) => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const pid = activeProfile.id;
     const today = todayISO();
-    try {
-      if (opts.recordExpense) {
-        await upsertTransaction(
-          uid,
-          {
-            date: today,
-            time: nowTimeHHMM(),
-            account: opts.account,
-            category: bill.category || 'Tagihan & Utilitas',
-            subcategory: bill.title,
-            note: bill.note || `Pembayaran ${bill.title}`,
-            amount: bill.amount,
-            type: 0,
-          },
-          null
-        );
-      }
 
-      const nextDueDate = opts.advanceRecurring
-        ? advanceDueDateISO(bill.dueDate, bill.frequency)
-        : bill.dueDate;
-      const nextStatus = opts.advanceRecurring ? 'unpaid' : 'paid';
-
-      await upsertBill(
-        uid,
+    if (opts.recordExpense) {
+      const txRecord = sanitizeTransactionRecord(
         {
-          title: bill.title,
-          category: bill.category,
+          date: today,
+          time: nowTimeHHMM(),
+          account: opts.account,
+          category: bill.category || 'Tagihan & Utilitas',
+          subcategory: bill.title,
+          note: bill.note || `Pembayaran ${bill.title}`,
           amount: bill.amount,
-          dueDate: nextDueDate,
-          frequency: bill.frequency,
-          remindDaysBefore: bill.remindDaysBefore,
-          account: opts.account || bill.account,
-          status: nextStatus,
-          lastPaidDate: today,
-          note: bill.note,
+          type: 0,
         },
-        bill.id
+        generateLocalId('tx')
       );
-
-      notify(
-        'success',
-        opts.advanceRecurring
-          ? `${bill.title} dibayar! Jatuh tempo berikutnya dijadwalkan ${formatDateLabel(nextDueDate)}.`
-          : `${bill.title} ditandai sudah lunas.`
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memproses pembayaran tagihan.');
+      setTransactions((prev) => {
+        const next = [txRecord, ...prev];
+        saveProfileTransactions(pid, next);
+        return next;
+      });
     }
+
+    const nextDueDate = opts.advanceRecurring
+      ? advanceDueDateISO(bill.dueDate, bill.frequency)
+      : bill.dueDate;
+    const nextStatus = opts.advanceRecurring ? 'unpaid' : 'paid';
+
+    const updatedBill = sanitizeBillRecord(
+      {
+        title: bill.title,
+        category: bill.category,
+        amount: bill.amount,
+        dueDate: nextDueDate,
+        frequency: bill.frequency,
+        remindDaysBefore: bill.remindDaysBefore,
+        account: opts.account || bill.account,
+        status: nextStatus,
+        lastPaidDate: today,
+        note: bill.note,
+      },
+      bill.id
+    );
+
+    setBills((prev) => {
+      const next = prev.map((b) => (b.id === bill.id ? updatedBill : b));
+      saveProfileBills(pid, next);
+      return next;
+    });
+
+    notify(
+      'success',
+      opts.advanceRecurring
+        ? `${bill.title} dibayar! Jatuh tempo berikutnya dijadwalkan ${formatDateLabel(nextDueDate)}.`
+        : `${bill.title} ditandai sudah lunas.`
+    );
   };
 
-  const handleToggleBillPaidStatus = async (bill: EBill) => {
-    if (!authUser || !accountReady) return;
+  const handleToggleBillPaidStatus = (bill: EBill) => {
+    if (!activeProfile || !isDashboardUnlocked) return;
     const nextStatus = bill.status === 'paid' ? 'unpaid' : 'paid';
-    try {
-      await upsertBill(
-        authUser.uid,
-        {
-          ...bill,
-          status: nextStatus,
-          lastPaidDate: nextStatus === 'paid' ? todayISO() : bill.lastPaidDate,
-        },
-        bill.id
-      );
-      notify(
-        'info',
-        nextStatus === 'paid'
-          ? `${bill.title} ditandai lunas.`
-          : `${bill.title} dikembalikan ke belum lunas.`
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memperbarui status tagihan.');
-    }
+    const updatedBill = sanitizeBillRecord(
+      {
+        ...bill,
+        status: nextStatus,
+        lastPaidDate: nextStatus === 'paid' ? todayISO() : bill.lastPaidDate,
+      },
+      bill.id
+    );
+    setBills((prev) => {
+      const next = prev.map((b) => (b.id === bill.id ? updatedBill : b));
+      saveProfileBills(activeProfile.id, next);
+      return next;
+    });
+    notify(
+      'info',
+      nextStatus === 'paid'
+        ? `${bill.title} ditandai lunas.`
+        : `${bill.title} dikembalikan ke belum lunas.`
+    );
   };
 
   const handleImportRows = (
     incomingRows: Omit<Transaction, 'id'>[],
     mode: 'add' | 'replace'
   ) => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const pid = activeProfile.id;
 
-    const executeImport = async () => {
-      try {
-        if (mode === 'replace') {
-          await replaceAllUserTransactions(
-            uid,
-            transactions.map((t) => t.id),
-            incomingRows
-          );
-          setPreset('all');
-          notify('success', `${incomingRows.length} transaksi berhasil dimuat ke akun Anda.`);
-        } else {
-          const existingKeys = new Set(transactions.map(dedupKey));
-          const toAdd: Omit<Transaction, 'id'>[] = [];
-          let skippedDup = 0;
+    const executeImport = () => {
+      if (mode === 'replace') {
+        const sanitized = incomingRows.map((r) =>
+          sanitizeTransactionRecord(r, generateLocalId('imp'))
+        );
+        saveProfileTransactions(pid, sanitized);
+        setTransactions(sanitized);
+        setPreset('all');
+        notify('success', `${sanitized.length} transaksi berhasil dimuat ke profil Anda.`);
+      } else {
+        const existingKeys = new Set(transactions.map(dedupKey));
+        const toAdd: Transaction[] = [];
+        let skippedDup = 0;
 
-          incomingRows.forEach((r) => {
-            const k = dedupKey(r);
-            if (existingKeys.has(k)) {
-              skippedDup++;
-            } else {
-              existingKeys.add(k);
-              toAdd.push(r);
-            }
-          });
-
-          await batchAddTransactions(uid, toAdd, 'imp');
-          if (transactions.length === 0 && toAdd.length > 0) {
-            setPreset('all');
+        incomingRows.forEach((r) => {
+          const k = dedupKey(r);
+          if (existingKeys.has(k)) {
+            skippedDup++;
+          } else {
+            existingKeys.add(k);
+            toAdd.push(sanitizeTransactionRecord(r, generateLocalId('imp')));
           }
-          notify(
-            'success',
-            `${toAdd.length} transaksi ditambahkan${skippedDup > 0 ? `, ${skippedDup} duplikat dilewati` : ''}.`
-          );
+        });
+
+        const next = [...transactions, ...toAdd];
+        saveProfileTransactions(pid, next);
+        setTransactions(next);
+        if (transactions.length === 0 && toAdd.length > 0) {
+          setPreset('all');
         }
-      } catch (err) {
-        notify('error', err instanceof Error ? err.message : 'Gagal mengimpor data ke cloud.');
+        notify(
+          'success',
+          `${toAdd.length} transaksi ditambahkan${skippedDup > 0 ? `, ${skippedDup} duplikat dilewati` : ''}.`
+        );
       }
     };
 
@@ -851,65 +832,48 @@ export default function App() {
         danger: true,
         onConfirm: () => {
           setConfirmState((s) => ({ ...s, open: false }));
-          void executeImport();
+          executeImport();
         },
       });
     } else {
-      void executeImport();
+      executeImport();
     }
   };
 
-  const handleLoadSampleData = async () => {
-    if (!authUser || !accountReady) return;
-    const samples = createSampleTransactions().map(({ id: _id, ...rest }) => rest);
-    try {
-      await batchAddTransactions(authUser.uid, samples, 'sample');
-      setPreset('all');
-      setExpandedDays({});
-      notify(
-        'success',
-        `${samples.length} transaksi contoh dimuat ke akun Anda. Anda dapat menggantinya kapan saja.`
-      );
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memuat data contoh.');
-    }
-  };
-
-  const handleMigrateLocalData = async () => {
-    if (!authUser || !accountReady || legacyLocalTxs.length === 0) return;
-    try {
-      const cleanRows = legacyLocalTxs.map(({ id: _id, ...rest }) => rest);
-      await batchAddTransactions(authUser.uid, cleanRows, 'local');
-      localStorage.removeItem(LS_TX_KEY);
-      setLegacyLocalTxs([]);
-      setPreset('all');
-      notify('success', `${cleanRows.length} transaksi lokal berhasil dipindahkan ke akun Google Anda.`);
-    } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Gagal memindahkan data lokal.');
-    }
+  const handleLoadSampleData = () => {
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const samples = createSampleTransactions().map(({ id: _id, ...rest }) =>
+      sanitizeTransactionRecord(rest, generateLocalId('sample'))
+    );
+    setTransactions((prev) => {
+      const next = [...prev, ...samples];
+      saveProfileTransactions(activeProfile.id, next);
+      return next;
+    });
+    setPreset('all');
+    setExpandedDays({});
+    notify(
+      'success',
+      `${samples.length} transaksi contoh dimuat ke profil "${activeProfile.name}".`
+    );
   };
 
   const handleRequestClearData = () => {
-    if (!authUser || !accountReady) return;
-    const uid = authUser.uid;
-    const existingIds = transactions.map((t) => t.id);
+    if (!activeProfile || !isDashboardUnlocked) return;
+    const pid = activeProfile.id;
+    const pName = activeProfile.name;
     setConfirmState({
       open: true,
       title: 'Kosongkan Semua Data',
-      message:
-        'Semua transaksi yang tersimpan di akun Anda akan dihapus permanen. Pastikan Anda sudah mencadangkan melalui Ekspor Excel jika diperlukan.',
+      message: `Semua transaksi di profil "${pName}" akan dihapus permanen. Pastikan Anda sudah mencadangkan melalui Ekspor Excel atau Backup JSON jika diperlukan.`,
       confirmLabel: 'Kosongkan Data',
       danger: true,
       onConfirm: () => {
         setConfirmState((s) => ({ ...s, open: false }));
-        void clearAllUserTransactions(uid, existingIds)
-          .then(() => {
-            setExpandedDays({});
-            notify('info', 'Seluruh data transaksi di akun ini telah dikosongkan.');
-          })
-          .catch((err) => {
-            notify('error', err instanceof Error ? err.message : 'Gagal mengosongkan data.');
-          });
+        saveProfileTransactions(pid, []);
+        setTransactions([]);
+        setExpandedDays({});
+        notify('info', `Seluruh data transaksi di profil "${pName}" telah dikosongkan.`);
       },
     });
   };
@@ -1019,34 +983,134 @@ export default function App() {
     setTimeout(() => setIsRefreshing(false), 300);
   };
 
-  const handleSignOut = async () => {
-    try {
-      await signOut(auth);
-      notify('info', 'Anda telah keluar dari akun.');
-    } catch {
-      notify('error', 'Gagal keluar dari akun.');
+  const handleSelectProfile = async (
+    target: UserProfile,
+    pin?: string
+  ): Promise<boolean> => {
+    if (target.pinHash) {
+      const ok = await verifyProfilePin(target, pin || '');
+      if (!ok) return false;
     }
+    saveActiveProfileId(target.id);
+    setActiveProfileId(target.id);
+    setUnlockedProfileId(target.id);
+    setGateOpen(false);
+    setPreset('all');
+    notify('info', `Membuka profil ${target.name}.`);
+    return true;
   };
 
-  if (!authReady) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="min-h-screen flex items-center justify-center bg-[#F5F5F7] dark:bg-black text-neutral-700 dark:text-neutral-200">
-          <div className="flex items-center gap-3 text-sm font-semibold">
-            <RefreshCw className="w-4 h-4 animate-spin text-neutral-950 dark:text-white" />
-            <span>Memuat 101Financial…</span>
-          </div>
-        </div>
-      </MotionConfig>
-    );
-  }
+  const handleCreateProfile = async (
+    name: string,
+    color: string,
+    pin?: string
+  ): Promise<void> => {
+    const id = generateLocalId('prof');
+    const pinHash = pin ? await hashProfilePin(id, pin) : undefined;
+    const nextProfile: UserProfile = {
+      id,
+      name: name.trim().slice(0, 60) || 'Profil',
+      color,
+      pinHash,
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [...profiles, nextProfile];
+    saveProfiles(nextList);
+    saveProfileConfig(id, makeDefaultConfig());
+    saveProfileTransactions(id, []);
+    saveProfileBills(id, []);
+    saveActiveProfileId(id);
+    setProfiles(nextList);
+    setActiveProfileId(id);
+    setUnlockedProfileId(id);
+    setGateOpen(false);
+    setPreset('all');
+    notify('success', `Profil "${nextProfile.name}" siap digunakan.`);
+  };
 
-  if (!authUser) {
+  const handleSwitchProfile = (target: UserProfile) => {
+    if (target.pinHash) {
+      saveActiveProfileId(target.id);
+      setActiveProfileId(target.id);
+      setUnlockedProfileId(null);
+      setGateOpen(true);
+      return;
+    }
+    saveActiveProfileId(target.id);
+    setActiveProfileId(target.id);
+    setUnlockedProfileId(target.id);
+    setGateOpen(false);
+    setPreset('all');
+    notify('info', `Beralih ke profil ${target.name}.`);
+  };
+
+  const handleDeleteProfile = (target: UserProfile) => {
+    if (target.id === activeProfile?.id || profiles.length <= 1) return;
+    setConfirmState({
+      open: true,
+      title: 'Hapus Profil Individu',
+      message: `Hapus profil "${target.name}" beserta seluruh transaksi, dompet, dan E-Bill di dalamnya? Tindakan ini tidak bisa dibatalkan.`,
+      confirmLabel: 'Hapus Profil',
+      danger: true,
+      onConfirm: () => {
+        setConfirmState((s) => ({ ...s, open: false }));
+        deleteProfileData(target.id);
+        const nextList = profiles.filter((p) => p.id !== target.id);
+        saveProfiles(nextList);
+        setProfiles(nextList);
+        notify('info', `Profil "${target.name}" telah dihapus.`);
+      },
+    });
+  };
+
+  const handleExportJsonBackup = () => {
+    if (!activeProfile) return;
+    downloadProfileBackupJson(activeProfile, transactions, bills, config);
+    notify('success', `Backup profil "${activeProfile.name}" (.json) berhasil diunduh.`);
+  };
+
+  const handleImportJsonBackup = async (rawText: string) => {
+    const parsed = parseProfileBackupJson(rawText);
+    const id = generateLocalId('prof');
+    const existingNames = new Set(profiles.map((p) => p.name.toLowerCase()));
+    let candidateName = parsed.profileName || 'Profil Backup';
+    if (existingNames.has(candidateName.toLowerCase())) {
+      candidateName = `${candidateName} (Backup)`;
+    }
+    const restoredProfile: UserProfile = {
+      id,
+      name: candidateName.slice(0, 60),
+      color: PROFILE_COLORS[profiles.length % PROFILE_COLORS.length],
+      createdAt: new Date().toISOString(),
+    };
+    const nextList = [...profiles, restoredProfile];
+    saveProfiles(nextList);
+    saveProfileTransactions(id, parsed.transactions);
+    saveProfileBills(id, parsed.bills);
+    saveProfileConfig(id, parsed.config);
+    saveActiveProfileId(id);
+    setProfiles(nextList);
+    setActiveProfileId(id);
+    setUnlockedProfileId(id);
+    setGateOpen(false);
+    setPreset('all');
+    notify(
+      'success',
+      `Profil "${restoredProfile.name}" dipulihkan (${parsed.transactions.length} transaksi, ${parsed.bills.length} E-Bill).`
+    );
+  };
+
+  if (!isDashboardUnlocked || !activeProfile) {
     return (
       <MotionConfig reducedMotion="user">
         <AuthScreen
           isDark={isDark}
           onToggleDark={() => setIsDark((d) => !d)}
+          profiles={profiles}
+          lockedProfile={activeProfile && activeProfile.pinHash ? activeProfile : null}
+          onSelectProfile={handleSelectProfile}
+          onCreateProfile={handleCreateProfile}
+          onImportBackupFile={handleImportJsonBackup}
         />
       </MotionConfig>
     );
@@ -1066,10 +1130,7 @@ export default function App() {
           active={activeNav}
           onSelect={setActiveNav}
           onAddTransaction={() => handleOpenTxForm(0, null)}
-          totalCount={transactions.length}
           urgentBillsCount={urgentBillsCount}
-          user={authUser}
-          onSignOut={() => void handleSignOut()}
         />
 
         {/* Main Workspace Container */}
@@ -1112,10 +1173,17 @@ export default function App() {
               </button>
 
               <UserAccountMenu
-                user={authUser}
+                profile={activeProfile}
+                profiles={profiles}
                 totalCount={transactions.length}
                 billsCount={bills.length}
-                onSignOut={() => void handleSignOut()}
+                onSwitchProfile={handleSwitchProfile}
+                onCreateProfile={handleCreateProfile}
+                onDeleteProfile={handleDeleteProfile}
+                onOpenProfileGate={() => {
+                  setUnlockedProfileId(null);
+                  setGateOpen(true);
+                }}
                 onOpenImport={() => setImportModalOpen(true)}
                 onDownloadTemplate={() => {
                   downloadTemplateExcel();
@@ -1127,7 +1195,9 @@ export default function App() {
                 }}
                 onExportPdfReport={() => handleExportPdf('laporan')}
                 onExportPdfCharts={() => handleExportPdf('diagram')}
-                onLoadSampleData={() => void handleLoadSampleData()}
+                onExportJsonBackup={handleExportJsonBackup}
+                onImportJsonBackup={handleImportJsonBackup}
+                onLoadSampleData={handleLoadSampleData}
                 onRequestClearData={handleRequestClearData}
               />
             </div>
@@ -1145,22 +1215,15 @@ export default function App() {
             />
           )}
 
-          {cloudLoading && (
-            <section className="bento-card p-6 flex items-center gap-3 text-sm font-medium text-neutral-600 dark:text-neutral-300">
-              <RefreshCw className="w-4 h-4 animate-spin text-neutral-950 dark:text-white" />
-              <span>Menyinkronkan data pribadi akun {authUser.email}…</span>
-            </section>
-          )}
-
-          {/* Empty state banner when cloud account has no transactions yet */}
-          {!cloudLoading && transactions.length === 0 && activeNav !== 'ebill' && (
+          {/* Empty state banner when active profile has no transactions yet */}
+          {transactions.length === 0 && activeNav !== 'ebill' && (
             <section className="bento-card worthful-tile-mint p-6 sm:p-8">
               <div className="max-w-2xl">
                 <h2 className="text-xl font-extrabold tracking-tight text-neutral-950 dark:text-white text-balance">
-                  Selamat Datang, {authUser.displayName || authUser.email?.split('@')[0]}
+                  Selamat Datang, {activeProfile.name}
                 </h2>
                 <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  Ruang keuangan akun Google Anda sudah siap. Mulai catat transaksi pertama, impor file Excel/CSV Anda, atau muat data contoh 3 bulan untuk mencoba seluruh grafik Net Worth, kartu dompet, dan kalender pengeluaran.
+                  Ruang keuangan profil {activeProfile.name} sudah siap. Mulai catat transaksi pertama, impor file Excel/CSV Anda, atau muat data contoh 3 bulan untuk mencoba seluruh grafik Net Worth, kartu dompet, dan kalender pengeluaran.
                 </p>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
@@ -1193,23 +1256,12 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => void handleLoadSampleData()}
+                    onClick={handleLoadSampleData}
                     className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-white/80 dark:bg-white/[0.06] text-neutral-800 dark:text-neutral-100 hover:bg-white dark:hover:bg-white/[0.1] transition-colors whitespace-nowrap shrink-0"
                   >
                     <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     Muat Data Contoh
                   </button>
-
-                  {legacyLocalTxs.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void handleMigrateLocalData()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl border border-emerald-500/30 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-500/20 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Database className="w-4 h-4" />
-                      Pindahkan {legacyLocalTxs.length} Data Lokal Browser
-                    </button>
-                  )}
                 </div>
               </div>
             </section>
@@ -1410,7 +1462,7 @@ export default function App() {
         </main>
 
         <footer className="max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 border-t border-black/[0.06] dark:border-white/[0.08] text-xs text-neutral-500 dark:text-neutral-400">
-          Data tersimpan aman di ruang cloud pribadi akun Google Anda ({authUser.email}). Transfer antar akun dan investasi tidak dihitung sebagai pemasukan atau pengeluaran.
+          Data tersimpan terpisah untuk profil {activeProfile.name} di perangkat ini. Anda dapat berpindah profil atau mencadangkan data (.json / Excel) di menu Profil. Transfer antar akun dan investasi tidak dihitung sebagai pemasukan atau pengeluaran.
         </footer>
 
         {/* Modals */}
@@ -1426,7 +1478,7 @@ export default function App() {
           liveQuotes={liveQuotes}
           liveFx={liveFx}
           onAddAccountTemplate={handleAddAccountTemplate}
-          onSave={(data, id) => void handleSaveTx(data, id)}
+          onSave={(data, id) => handleSaveTx(data, id)}
           onClose={() => {
             setTxModalOpen(false);
             setEditingTx(null);
@@ -1439,7 +1491,7 @@ export default function App() {
           open={billModalOpen}
           editingBill={editingBill}
           accountTemplates={accountTemplates}
-          onSave={(data, id) => void handleSaveBill(data, id)}
+          onSave={(data, id) => handleSaveBill(data, id)}
           onClose={() => {
             setBillModalOpen(false);
             setEditingBill(null);

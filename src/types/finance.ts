@@ -146,6 +146,14 @@ export interface EBill {
   note: string;
 }
 
+export interface UserProfile {
+  id: string;
+  name: string;
+  color: string;
+  pinHash?: string;
+  createdAt: string;
+}
+
 export interface ToastMessage {
   id: string;
   type: 'success' | 'error' | 'info';

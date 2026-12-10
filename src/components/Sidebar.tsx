@@ -1,37 +1,36 @@
-import React, { useState } from 'react';
-import type { User } from 'firebase/auth';
+import React, { useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
+  ArrowLeftRight,
   BookOpen,
+  Check,
   ChevronDown,
   Download,
   FileDown,
+  FileJson,
   FileSpreadsheet,
   FileText,
   LayoutGrid,
-  LogOut,
+  Lock,
   Plus,
   Receipt,
   Sparkles,
   Trash2,
   TrendingUp,
   Upload,
+  UserPlus,
   Wallet,
   X,
 } from 'lucide-react';
-import type { NavSection } from '../types/finance';
+import type { NavSection, UserProfile } from '../types/finance';
+import { PROFILE_COLORS } from '../services/localProfiles';
 import { WORTHFUL_SHEET_SPRING, WORTHFUL_SPRING } from './WorthfulPrimitives';
 
 interface SidebarProps {
   active: NavSection;
   onSelect: (section: NavSection) => void;
   onAddTransaction: () => void;
-  totalCount: number;
   urgentBillsCount?: number;
-  user: User;
-  onSignOut: () => void;
-  mobileOpen?: boolean;
-  onCloseMobile?: () => void;
 }
 
 export const WORTHFUL_NAV_ITEMS: {
@@ -67,69 +66,122 @@ export const TopNavigationBar: React.FC<{
 };
 
 export interface UserAccountMenuProps {
-  user: User;
+  profile: UserProfile;
+  profiles: UserProfile[];
   totalCount: number;
   billsCount: number;
-  onSignOut: () => void;
+  onSwitchProfile: (profile: UserProfile) => void;
+  onCreateProfile: (name: string, color: string, pin?: string) => Promise<void>;
+  onDeleteProfile: (profile: UserProfile) => void;
+  onOpenProfileGate: () => void;
   onOpenImport: () => void;
   onDownloadTemplate: () => void;
   onExportExcel: () => void;
   onExportPdfReport: () => void;
   onExportPdfCharts: () => void;
+  onExportJsonBackup: () => void;
+  onImportJsonBackup: (rawText: string) => Promise<void>;
   onLoadSampleData: () => void;
   onRequestClearData: () => void;
 }
 
 export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
-  user,
+  profile,
+  profiles,
   totalCount,
   billsCount,
-  onSignOut,
+  onSwitchProfile,
+  onCreateProfile,
+  onDeleteProfile,
+  onOpenProfileGate,
   onOpenImport,
   onDownloadTemplate,
   onExportExcel,
   onExportPdfReport,
   onExportPdfCharts,
+  onExportJsonBackup,
+  onImportJsonBackup,
   onLoadSampleData,
   onRequestClearData,
 }) => {
   const [open, setOpen] = useState(false);
   const [showFormatInfo, setShowFormatInfo] = useState(false);
-  const displayName = user.displayName || user.email?.split('@')[0] || 'Pengguna';
+  const [addingProfile, setAddingProfile] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState(PROFILE_COLORS[1]);
+  const [newPin, setNewPin] = useState('');
+  const [profileErr, setProfileErr] = useState('');
+  const jsonInputRef = useRef<HTMLInputElement | null>(null);
+
   const initials =
-    displayName
+    profile.name
       .split(/\s+/)
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() || '')
-      .join('') || 'U';
+      .join('') || 'P';
 
   const runAndClose = (fn: () => void) => {
     setOpen(false);
     fn();
   };
 
+  const handleAddProfileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newName.trim();
+    if (!clean) {
+      setProfileErr('Nama profil wajib diisi.');
+      return;
+    }
+    if (newPin.trim() && (newPin.trim().length < 4 || newPin.trim().length > 8)) {
+      setProfileErr('PIN opsional harus 4–8 digit.');
+      return;
+    }
+    setProfileErr('');
+    await onCreateProfile(clean, newColor, newPin.trim() || undefined);
+    setNewName('');
+    setNewPin('');
+    setAddingProfile(false);
+    setOpen(false);
+  };
+
+  const handleJsonUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await onImportJsonBackup(String(reader.result || ''));
+        setOpen(false);
+      } catch (err) {
+        setProfileErr(
+          err instanceof Error ? err.message : 'Gagal membaca file backup .json.'
+        );
+      }
+    };
+    reader.readAsText(file);
+  };
+
   return (
     <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          setAddingProfile(false);
+          setProfileErr('');
+        }}
         aria-label="Buka profil dan pusat data"
         className="inline-flex items-center gap-2 p-1 pr-2.5 rounded-xl bg-white dark:bg-[#121215] border border-black/[0.07] dark:border-white/[0.1] hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
       >
-        {user.photoURL ? (
-          <img
-            src={user.photoURL}
-            alt={displayName}
-            referrerPolicy="no-referrer"
-            className="w-6 h-6 rounded-lg object-cover shrink-0"
-          />
-        ) : (
-          <div className="w-6 h-6 rounded-lg bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-[10px] font-extrabold flex items-center justify-center shrink-0">
-            {initials}
-          </div>
-        )}
+        <div
+          className="w-6 h-6 rounded-lg text-white text-[10px] font-extrabold flex items-center justify-center shrink-0"
+          style={{ backgroundColor: profile.color || PROFILE_COLORS[0] }}
+        >
+          {initials}
+        </div>
         <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-100 max-w-[110px] truncate hidden sm:inline">
-          {displayName}
+          {profile.name}
         </span>
       </button>
 
@@ -156,27 +208,26 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
               transition={WORTHFUL_SHEET_SPRING}
               className="relative z-10 w-full sm:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.1] shadow-2xl p-5 sm:p-6 space-y-5"
             >
-              {/* Profile Header */}
+              {/* Active Profile Header */}
               <div className="flex items-start justify-between gap-3 pb-4 border-b border-black/[0.06] dark:border-white/[0.08]">
                 <div className="flex items-center gap-3 min-w-0">
-                  {user.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={displayName}
-                      referrerPolicy="no-referrer"
-                      className="w-11 h-11 rounded-2xl object-cover shrink-0 border border-black/[0.06] dark:border-white/[0.1]"
-                    />
-                  ) : (
-                    <div className="w-11 h-11 rounded-2xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 text-sm font-extrabold flex items-center justify-center shrink-0">
-                      {initials}
-                    </div>
-                  )}
+                  <div
+                    className="w-11 h-11 rounded-2xl text-white text-sm font-extrabold flex items-center justify-center shrink-0 shadow-xs"
+                    style={{ backgroundColor: profile.color || PROFILE_COLORS[0] }}
+                  >
+                    {initials}
+                  </div>
                   <div className="min-w-0">
-                    <h2 className="text-sm font-extrabold text-neutral-950 dark:text-white truncate">
-                      {displayName}
-                    </h2>
-                    <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">
-                      {user.email}
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="text-sm font-extrabold text-neutral-950 dark:text-white truncate">
+                        {profile.name}
+                      </h2>
+                      {profile.pinHash && (
+                        <Lock className="w-3 h-3 text-neutral-400 shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                      Ruang Pribadi Individu · Tanpa Login Google
                     </p>
                     <p className="mt-1 text-[11px] font-mono-num tabular-nums text-neutral-400 dark:text-neutral-500">
                       {totalCount.toLocaleString('id-ID')} transaksi · {billsCount.toLocaleString('id-ID')} tagihan
@@ -194,14 +245,143 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
                 </button>
               </div>
 
+              {/* Multi-Profile Switcher Section */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    Profil Individu ({profiles.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingProfile((v) => !v);
+                      setProfileErr('');
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 dark:text-white hover:opacity-80 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" />
+                    <span>{addingProfile ? 'Batal' : 'Tambah Individu'}</span>
+                  </button>
+                </div>
+
+                {addingProfile ? (
+                  <form
+                    onSubmit={(e) => void handleAddProfileSubmit(e)}
+                    className="p-3.5 rounded-2xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-50/80 dark:bg-white/[0.03] space-y-3"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <input
+                        type="text"
+                        required
+                        maxLength={60}
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        placeholder="Nama individu baru"
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-[#121215] border border-black/[0.07] dark:border-white/[0.1] rounded-xl text-neutral-950 dark:text-white"
+                      />
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={newPin}
+                        onChange={(e) => setNewPin(e.target.value)}
+                        placeholder="PIN 4-8 digit (opsional)"
+                        className="w-full px-3 py-2 text-xs bg-white dark:bg-[#121215] border border-black/[0.07] dark:border-white/[0.1] rounded-xl text-neutral-950 dark:text-white"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {PROFILE_COLORS.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            onClick={() => setNewColor(c)}
+                            aria-label={`Warna ${c}`}
+                            className={`w-5 h-5 rounded-full cursor-pointer ${
+                              newColor === c
+                                ? 'ring-2 ring-offset-1 ring-neutral-950 dark:ring-white'
+                                : 'opacity-75'
+                            }`}
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                      </div>
+                      <button
+                        type="submit"
+                        className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 cursor-pointer"
+                      >
+                        Simpan &amp; Masuk
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {profiles.map((p) => {
+                      const isCur = p.id === profile.id;
+                      const pInit =
+                        p.name
+                          .split(/\s+/)
+                          .slice(0, 2)
+                          .map((w) => w[0]?.toUpperCase() || '')
+                          .join('') || 'P';
+                      return (
+                        <div key={p.id} className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isCur) {
+                                setOpen(false);
+                                onSwitchProfile(p);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                              isCur
+                                ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
+                                : 'bg-neutral-100 dark:bg-white/[0.06] text-neutral-800 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/[0.1]'
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-md text-[9px] font-extrabold text-white flex items-center justify-center shrink-0"
+                              style={{ backgroundColor: p.color || PROFILE_COLORS[0] }}
+                            >
+                              {pInit}
+                            </span>
+                            <span className="truncate max-w-[110px]">{p.name}</span>
+                            {p.pinHash && <Lock className="w-3 h-3 opacity-70" />}
+                            {isCur && <Check className="w-3 h-3" />}
+                          </button>
+
+                          {!isCur && profiles.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteProfile(p)}
+                              aria-label={`Hapus profil ${p.name}`}
+                              className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {profileErr && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {profileErr}
+                  </p>
+                )}
+              </div>
+
               {/* Kelola Data & Laporan */}
-              <div className="space-y-3">
+              <div className="space-y-3 pt-3 border-t border-black/[0.06] dark:border-white/[0.08]">
                 <div>
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
                     Pusat Data &amp; Laporan
                   </h3>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                    Impor spreadsheet, unduh template, cadangkan ke Excel, atau cetak PDF laporan.
+                    Impor spreadsheet, cadangkan Excel/JSON untuk pindah perangkat, atau cetak PDF.
                   </p>
                 </div>
 
@@ -298,6 +478,35 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
                   </div>
                 </div>
 
+                {/* Full JSON Profile Backup / Restore across devices */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => runAndClose(onExportJsonBackup)}
+                    className="inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-50 dark:bg-white/[0.03] text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <FileJson className="w-3.5 h-3.5 text-indigo-500" />
+                    Backup Profil (.json)
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => jsonInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-50 dark:bg-white/[0.03] text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-indigo-500" />
+                    Pulihkan Backup (.json)
+                  </button>
+                </div>
+
+                <input
+                  ref={jsonInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={handleJsonUpload}
+                />
+
                 {/* Expandable supported formats info */}
                 <div className="rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-neutral-50/60 dark:bg-white/[0.02] overflow-hidden">
                   <button
@@ -346,24 +555,24 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
                       className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      Kosongkan Semua Data
+                      Kosongkan Data Profil Ini
                     </button>
                   )}
                 </div>
               </div>
 
-              {/* Footer Sign Out */}
+              {/* Footer Lock / Switch Gate */}
               <div className="pt-3 border-t border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3">
                 <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
-                  Data tersimpan pribadi per akun Google
+                  Tersimpan terpisah di browser perangkat ini
                 </span>
                 <button
                   type="button"
-                  onClick={() => runAndClose(onSignOut)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                  onClick={() => runAndClose(onOpenProfileGate)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Keluar Akun</span>
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  <span>Ganti / Kunci Profil</span>
                 </button>
               </div>
             </motion.div>

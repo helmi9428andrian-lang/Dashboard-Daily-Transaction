@@ -1,13 +1,27 @@
-import React, { useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
+import React, { useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { Moon, ShieldCheck, Sun } from 'lucide-react';
-import { auth, googleProvider } from '../firebase';
+import {
+  ArrowRight,
+  Lock,
+  Moon,
+  Plus,
+  ShieldCheck,
+  Sun,
+  Upload,
+  UserPlus,
+} from 'lucide-react';
+import type { UserProfile } from '../types/finance';
+import { PROFILE_COLORS } from '../services/localProfiles';
 import { WORTHFUL_CARD_SPRING, WORTHFUL_SPRING } from './WorthfulPrimitives';
 
 interface AuthScreenProps {
   isDark: boolean;
   onToggleDark: () => void;
+  profiles: UserProfile[];
+  lockedProfile?: UserProfile | null;
+  onSelectProfile: (profile: UserProfile, pin?: string) => Promise<boolean>;
+  onCreateProfile: (name: string, color: string, pin?: string) => Promise<void>;
+  onImportBackupFile: (rawText: string) => Promise<void>;
 }
 
 const PREVIEW_CARDS = [
@@ -34,38 +48,96 @@ const PREVIEW_CARDS = [
   },
 ];
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ isDark, onToggleDark }) => {
-  const [signingIn, setSigningIn] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  isDark,
+  onToggleDark,
+  profiles,
+  lockedProfile,
+  onSelectProfile,
+  onCreateProfile,
+  onImportBackupFile,
+}) => {
   const [activeCardIdx, setActiveCardIdx] = useState<number>(2);
+  const [mode, setMode] = useState<'list' | 'create'>(
+    profiles.length === 0 ? 'create' : 'list'
+  );
+  const [unlockTarget, setUnlockTarget] = useState<UserProfile | null>(
+    lockedProfile || null
+  );
+  const [pinInput, setPinInput] = useState('');
+  const [name, setName] = useState('');
+  const [color, setColor] = useState(PROFILE_COLORS[0]);
+  const [newPin, setNewPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleGoogleSignIn = async () => {
-    setSigningIn(true);
+  const handleChooseProfile = async (p: UserProfile) => {
     setErrorMsg('');
+    if (p.pinHash) {
+      setUnlockTarget(p);
+      setPinInput('');
+      return;
+    }
+    setBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: unknown }).code)
-          : '';
-      if (code === 'auth/popup-closed-by-user') {
-        setErrorMsg('Login dibatalkan sebelum selesai.');
-      } else if (code === 'auth/popup-blocked') {
-        setErrorMsg(
-          'Pop-up login diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.'
-        );
-      } else if (code === 'auth/unauthorized-domain') {
-        const host = typeof window !== 'undefined' ? window.location.hostname : '';
-        setErrorMsg(
-          `Domain "${host}" belum didaftarkan di Firebase Authentication (Authorized Domains). Tambahkan domain ini di Firebase Console → Authentication → Settings → Authorized domains.`
-        );
-      } else {
-        setErrorMsg('Gagal masuk dengan Google. Silakan coba lagi.');
+      await onSelectProfile(p);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUnlockSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!unlockTarget) return;
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      const ok = await onSelectProfile(unlockTarget, pinInput);
+      if (!ok) {
+        setErrorMsg('PIN tidak cocok. Silakan coba lagi.');
       }
     } finally {
-      setSigningIn(false);
+      setBusy(false);
     }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setErrorMsg('Masukkan nama profil terlebih dahulu.');
+      return;
+    }
+    if (newPin.trim() && (newPin.trim().length < 4 || newPin.trim().length > 8)) {
+      setErrorMsg('PIN opsional harus 4 sampai 8 digit/karakter.');
+      return;
+    }
+    setErrorMsg('');
+    setBusy(true);
+    try {
+      await onCreateProfile(cleanName, color, newPin.trim() || undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBackupUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setErrorMsg('');
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await onImportBackupFile(String(reader.result || ''));
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Gagal membaca file backup profil.'
+        );
+      }
+    };
+    reader.readAsText(file);
   };
 
   return (
@@ -98,11 +170,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ isDark, onToggleDark }) 
                 Kekayaan Bersih &amp; Arus Kas Pribadi
               </p>
               <h2 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight text-neutral-950 dark:text-white text-balance">
-                Seluruh kartu, kalender belanja, dan aset dalam satu aplikasi.
+                Seluruh kartu, kalender belanja, E-Bill, dan aset dalam satu aplikasi.
               </h2>
             </div>
 
-            {/* Interactive Apple-Wallet card deck preview */}
             <div className="mt-8 relative pt-2">
               {PREVIEW_CARDS.map((c, idx) => {
                 const isSelected = activeCardIdx === idx;
@@ -137,68 +208,268 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ isDark, onToggleDark }) 
             </div>
           </motion.div>
 
-          {/* Right Sign-in Panel */}
+          {/* Right Multi-Profile Workspace Entry */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ ...WORTHFUL_SPRING, delay: 0.06 }}
-            className="lg:col-span-6 bento-card p-6 sm:p-8 flex flex-col justify-between"
+            className="lg:col-span-6 bento-card p-6 sm:p-8 flex flex-col justify-between space-y-6"
           >
             <div>
               <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                Ruang Kerja Pribadi
+                Tanpa Login Google
               </p>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white leading-tight text-balance">
-                Masuk ke Akun 101Financial Anda
+              <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white leading-tight text-balance">
+                {unlockTarget
+                  ? `Buka Profil ${unlockTarget.name}`
+                  : mode === 'create'
+                    ? 'Buat Ruang Keuangan Pribadi'
+                    : 'Pilih Profil Individu'}
               </h1>
-              <p className="mt-3 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                Setiap akun Google memiliki buku kas, kartu dompet, kalender belanja, serta portofolio saham dan valas BNI e-Rate yang terpisah secara pribadi.
+              <p className="mt-2 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                {unlockTarget
+                  ? 'Masukkan PIN profil untuk membuka catatan transaksi dan E-Bill pribadi Anda.'
+                  : 'Setiap individu memiliki buku kas, dompet, portofolio, dan E-Bill yang tersimpan terpisah langsung di perangkat Anda.'}
               </p>
             </div>
 
-            <div className="my-8">
-              <motion.button
-                type="button"
-                whileHover={{ scale: 1.015 }}
-                whileTap={{ scale: 0.98 }}
-                transition={WORTHFUL_SPRING}
-                onClick={() => void handleGoogleSignIn()}
-                disabled={signingIn}
-                className="w-full inline-flex items-center justify-center gap-3 px-4 py-3.5 text-sm font-bold rounded-2xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 disabled:opacity-60 transition-colors"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#EA4335"
-                    d="M12 10.2v3.9h5.4c-.2 1.3-1.5 3.8-5.4 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M3.5 7.4l3.2 2.3C7.6 7.9 9.6 6.6 12 6.6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.3 14.6 2.4 12 2.4 8.3 2.4 5.1 4.5 3.5 7.4z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M12 21.6c2.5 0 4.6-.8 6.2-2.3l-2.9-2.4c-.8.6-1.9 1-3.3 1-2.5 0-4.6-1.7-5.4-4l-3.2 2.5C5 19.4 8.2 21.6 12 21.6z"
-                  />
-                  <path
-                    fill="#4285F4"
-                    d="M21.2 12.2c0-.6-.1-1.2-.2-1.8H12v3.9h5.4c-.3 1.4-1.1 2.5-2.1 3.2l2.9 2.4c1.7-1.6 3-4.1 3-7.7z"
-                  />
-                </svg>
-                <span>{signingIn ? 'Menghubungkan ke Google…' : 'Lanjutkan dengan Google'}</span>
-              </motion.button>
+            {unlockTarget ? (
+              <form onSubmit={(e) => void handleUnlockSubmit(e)} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5">
+                    PIN Profil
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      autoFocus
+                      required
+                      value={pinInput}
+                      onChange={(e) => setPinInput(e.target.value)}
+                      placeholder="Masukkan PIN profil"
+                      className="w-full pl-10 pr-3.5 py-3 text-sm bg-neutral-100/80 dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.1] rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white"
+                    />
+                  </div>
+                </div>
 
-              {errorMsg && (
-                <p className="mt-3 text-xs font-medium text-rose-600 dark:text-rose-400 leading-relaxed">
-                  {errorMsg}
-                </p>
-              )}
-            </div>
+                {errorMsg && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {errorMsg}
+                  </p>
+                )}
 
-            <div className="pt-5 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2 text-xs text-neutral-500 dark:text-neutral-400">
+                <div className="flex items-center gap-2.5">
+                  {profiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUnlockTarget(null);
+                        setPinInput('');
+                        setErrorMsg('');
+                      }}
+                      className="px-4 py-3 text-xs font-bold rounded-2xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      Pilih Profil Lain
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold rounded-2xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <span>{busy ? 'Membuka…' : 'Masuk Dashboard'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            ) : mode === 'list' && profiles.length > 0 ? (
+              <div className="space-y-3">
+                <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+                  {profiles.map((p) => {
+                    const initials =
+                      p.name
+                        .split(/\s+/)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase() || '')
+                        .join('') || 'P';
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleChooseProfile(p)}
+                        className="w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-black/[0.07] dark:border-white/[0.09] bg-neutral-50/80 dark:bg-white/[0.04] hover:bg-neutral-100 dark:hover:bg-white/[0.08] transition-colors text-left cursor-pointer"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-10 h-10 rounded-xl text-white text-xs font-extrabold flex items-center justify-center shrink-0"
+                            style={{ backgroundColor: p.color || PROFILE_COLORS[0] }}
+                          >
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-sm font-bold text-neutral-950 dark:text-white block truncate">
+                              {p.name}
+                            </span>
+                            <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                              {p.pinHash ? 'Dilindungi PIN' : 'Ketuk untuk langsung masuk'}
+                            </span>
+                          </div>
+                        </div>
+                        {p.pinHash ? (
+                          <Lock className="w-4 h-4 text-neutral-400 shrink-0" />
+                        ) : (
+                          <ArrowRight className="w-4 h-4 text-neutral-400 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {errorMsg && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {errorMsg}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('create');
+                      setErrorMsg('');
+                    }}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold rounded-2xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
+                  >
+                    <UserPlus className="w-4 h-4" />
+                    Tambah Profil Baru
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => backupInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold rounded-2xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    Pulihkan Backup (.json)
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5">
+                    Nama Individu / Profil *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="cth. Helmi, Sinta, atau Pribadi"
+                    className="w-full px-3.5 py-2.5 text-sm bg-neutral-100/80 dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/[0.1] rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5">
+                      Warna Profil
+                    </label>
+                    <div className="flex items-center gap-2 py-1">
+                      {PROFILE_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setColor(c)}
+                          aria-label={`Pilih warna ${c}`}
+                          className={`w-7 h-7 rounded-full transition-transform cursor-pointer ${
+                            color === c
+                              ? 'scale-110 ring-2 ring-offset-2 ring-neutral-950 dark:ring-white dark:ring-offset-[#121215]'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5">
+                      PIN Keamanan (Opsional)
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value)}
+                      placeholder="Kosongkan jika tanpa PIN"
+                      className="w-full px-3 py-2 text-xs bg-neutral-100/80 dark:bg-white/[0.06] border border-black/[0.07] dark:border-white/[0.1] rounded-xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950 dark:focus:ring-white"
+                    />
+                  </div>
+                </div>
+
+                {errorMsg && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    {errorMsg}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {profiles.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('list');
+                        setErrorMsg('');
+                      }}
+                      className="px-4 py-3 text-xs font-bold rounded-2xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] cursor-pointer"
+                    >
+                      Kembali
+                    </button>
+                  )}
+
+                  <motion.button
+                    type="submit"
+                    disabled={busy}
+                    whileHover={{ scale: 1.01 }}
+                    whileTap={{ scale: 0.985 }}
+                    transition={WORTHFUL_SPRING}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold rounded-2xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{busy ? 'Menyiapkan…' : 'Masuk Dashboard'}</span>
+                  </motion.button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => backupInputRef.current?.click()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Atau pulihkan dari file Backup Profil (.json)
+                </button>
+              </form>
+            )}
+
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={handleBackupUpload}
+            />
+
+            <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.08] space-y-2 text-xs text-neutral-500 dark:text-neutral-400">
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>
-                  Data transaksi tersimpan pribadi per akun Google Anda, lengkap dengan impor Excel/CSV serta laporan PDF.
+                  Setiap orang yang membuka link ini mendapat ruang penyimpanan terpisah, dan bisa berpindah antar profil atau mencadangkan data lewat menu Profil.
                 </span>
               </div>
             </div>
