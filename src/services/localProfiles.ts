@@ -11,6 +11,7 @@ import type {
   TransactionType,
   UserProfile,
 } from '../types/finance';
+import { normalizeBillDueDateISO, resolveBillAnchorDay } from '../utils/ebill';
 import { DEFAULT_ACCOUNT_TEMPLATES, DEFAULT_KURS } from '../utils/financeEngine';
 import { todayISO } from '../utils/format';
 
@@ -235,13 +236,15 @@ export function sanitizeBillRecord(
   const rawLastPaid = String(bill.lastPaidDate || '').trim().slice(0, 10);
   const lastPaidDate = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(rawLastPaid) ? rawLastPaid : '';
   const id = String(forcedId || bill.id || generateLocalId('bill')).replace(/[^a-zA-Z0-9_-]/g, '') || generateLocalId('bill');
+  const dueDate = normalizeBillDueDateISO(sanitizeDateString(String(bill.dueDate || '')));
+  const isMonthAnchored = frequency === 'monthly' || frequency === 'yearly';
 
-  return {
+  const record: EBill = {
     id,
     title: String(bill.title || 'Tagihan').trim().slice(0, 80) || 'Tagihan',
     category: String(bill.category || 'Tagihan & Utilitas').trim().slice(0, 80) || 'Tagihan & Utilitas',
     amount: Math.min(100_000_000_000_000, Math.max(1, Math.round(Number(bill.amount) || 1))),
-    dueDate: sanitizeDateString(String(bill.dueDate || '')),
+    dueDate,
     frequency,
     remindDaysBefore: Math.min(
       30,
@@ -252,6 +255,12 @@ export function sanitizeBillRecord(
     lastPaidDate,
     note: String(bill.note || '').trim().slice(0, 250),
   };
+
+  if (isMonthAnchored) {
+    record.anchorDay = resolveBillAnchorDay(dueDate, bill.anchorDay);
+  }
+
+  return record;
 }
 
 export function loadProfiles(): UserProfile[] {

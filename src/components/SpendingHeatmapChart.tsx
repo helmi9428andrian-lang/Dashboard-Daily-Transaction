@@ -13,6 +13,11 @@ import {
   Repeat,
 } from 'lucide-react';
 import type { BillFrequency, EBill, Transaction } from '../types/finance';
+import {
+  formatBillDateForMonth,
+  normalizeBillDueDateISO,
+  resolveBillAnchorDay,
+} from '../utils/ebill';
 import { computeSpendingHeatmap, type HeatmapDayCell } from '../utils/financeEngine';
 import {
   formatCompactRp,
@@ -86,13 +91,20 @@ function projectBillsIntoMonth(
   for (const bill of bills) {
     if (!bill.dueDate || bill.dueDate.length < 10) continue;
 
-    // 1. Direct match on the bill's active dueDate
-    if (bill.dueDate.startsWith(activeCalMonth)) {
-      pushOcc(bill.dueDate, { bill, occurrenceDate: bill.dueDate, isProjected: false });
+    // 1. Direct match on the bill's active dueDate (day 31 shifted to 30)
+    const dueDate = normalizeBillDueDateISO(bill.dueDate);
+    if (dueDate.startsWith(activeCalMonth)) {
+      pushOcc(dueDate, {
+        bill: dueDate === bill.dueDate ? bill : { ...bill, dueDate },
+        occurrenceDate: dueDate,
+        isProjected: false,
+      });
       if (bill.status === 'unpaid' && bill.frequency === 'weekly') {
-        let cursorMs = new Date(`${bill.dueDate}T00:00:00Z`).getTime() + 7 * 86_400_000;
+        let cursorMs = new Date(`${dueDate}T00:00:00Z`).getTime() + 7 * 86_400_000;
         while (cursorMs <= monthEndMs) {
-          const iso = new Date(cursorMs).toISOString().slice(0, 10);
+          const iso = normalizeBillDueDateISO(
+            new Date(cursorMs).toISOString().slice(0, 10)
+          );
           pushOcc(iso, { bill, occurrenceDate: iso, isProjected: true });
           cursorMs += 7 * 86_400_000;
         }
@@ -102,31 +114,31 @@ function projectBillsIntoMonth(
 
     // 2. Project future recurring unpaid schedules into later calendar months
     if (bill.status !== 'unpaid' || bill.frequency === 'once') continue;
-    const dueYM = bill.dueDate.slice(0, 7);
+    const dueYM = dueDate.slice(0, 7);
     if (activeCalMonth <= dueYM) continue;
 
-    const origMonth = parseInt(bill.dueDate.slice(5, 7), 10);
-    const origDay = parseInt(bill.dueDate.slice(8, 10), 10);
+    const origMonth = parseInt(dueDate.slice(5, 7), 10);
+    const anchorDay = resolveBillAnchorDay(dueDate, bill.anchorDay);
 
     if (bill.frequency === 'monthly') {
-      const clampedDay = Math.min(origDay, daysInMonth);
-      const iso = `${activeCalMonth}-${String(clampedDay).padStart(2, '0')}`;
+      const iso = formatBillDateForMonth(year, month, anchorDay, daysInMonth);
       pushOcc(iso, { bill, occurrenceDate: iso, isProjected: true });
     } else if (bill.frequency === 'yearly') {
       if (origMonth === month) {
-        const clampedDay = Math.min(origDay, daysInMonth);
-        const iso = `${activeCalMonth}-${String(clampedDay).padStart(2, '0')}`;
+        const iso = formatBillDateForMonth(year, month, anchorDay, daysInMonth);
         pushOcc(iso, { bill, occurrenceDate: iso, isProjected: true });
       }
     } else if (bill.frequency === 'weekly') {
-      const startMs = new Date(`${bill.dueDate}T00:00:00Z`).getTime();
+      const startMs = new Date(`${dueDate}T00:00:00Z`).getTime();
       if (!Number.isFinite(startMs)) continue;
       const weekMs = 7 * 86_400_000;
       const weeksToSkip = Math.max(1, Math.ceil((monthStartMs - startMs) / weekMs));
       let cursorMs = startMs + weeksToSkip * weekMs;
       while (cursorMs <= monthEndMs) {
         if (cursorMs >= monthStartMs) {
-          const iso = new Date(cursorMs).toISOString().slice(0, 10);
+          const iso = normalizeBillDueDateISO(
+            new Date(cursorMs).toISOString().slice(0, 10)
+          );
           pushOcc(iso, { bill, occurrenceDate: iso, isProjected: true });
         }
         cursorMs += weekMs;

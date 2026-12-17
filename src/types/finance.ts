@@ -164,7 +164,8 @@ export interface EBill {
   title: string;
   category: string;
   amount: number;
-  dueDate: string; // YYYY-MM-DD
+  dueDate: string; // YYYY-MM-DD (day 31 is shifted to 30)
+  anchorDay?: number; // 1–30 preferred day-of-month for monthly/yearly bills
   frequency: BillFrequency;
   remindDaysBefore: number; // e.g. 0, 1, 3, 7
   account: string;

@@ -59,7 +59,6 @@ import {
 import type {
   AccountTemplateItem,
   AppConfig,
-  BillFrequency,
   CompareMode,
   EBill,
   MarketQuote,
@@ -71,6 +70,7 @@ import type {
   TransactionType,
   UserProfile,
 } from './types/finance';
+import { advanceBillDueDateISO, summarizeBillsForPeriod } from './utils/ebill';
 import {
   applyChartFilters,
   buildCalendarAndDays,
@@ -124,31 +124,6 @@ const SECTION_TITLES: Record<NavSection, string> = {
   ebill: 'E-Bill & Pengingat',
 };
 
-function advanceDueDateISO(dueDate: string, freq: BillFrequency): string {
-  const parts = dueDate.split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return todayISO();
-  const [y, m, d] = parts;
-  if (freq === 'weekly') {
-    const dt = new Date(Date.UTC(y, m - 1, d + 7));
-    return dt.toISOString().slice(0, 10);
-  }
-  if (freq === 'monthly') {
-    const nextMonthIdx = m; // 0-indexed next month relative to (m - 1)
-    const targetY = y + Math.floor(nextMonthIdx / 12);
-    const targetM = (nextMonthIdx % 12) + 1;
-    const maxDay = parseInt(lastDayOfMonth(`${targetY}-${String(targetM).padStart(2, '0')}`).slice(8, 10), 10) || 28;
-    const clampedD = Math.min(d, maxDay);
-    return `${targetY}-${String(targetM).padStart(2, '0')}-${String(clampedD).padStart(2, '0')}`;
-  }
-  if (freq === 'yearly') {
-    const targetY = y + 1;
-    const maxDay = parseInt(lastDayOfMonth(`${targetY}-${String(m).padStart(2, '0')}`).slice(8, 10), 10) || 28;
-    const clampedD = Math.min(d, maxDay);
-    return `${targetY}-${String(m).padStart(2, '0')}-${String(clampedD).padStart(2, '0')}`;
-  }
-  return dueDate;
-}
-
 export default function App() {
   const [profiles, setProfiles] = useState<UserProfile[]>(() => loadProfiles());
   const [activeProfileId, setActiveProfileId] = useState<string | null>(() => {
@@ -181,9 +156,9 @@ export default function App() {
 
   const [activeNav, setActiveNav] = useState<NavSection>('overview');
 
-  const [preset, setPreset] = useState<PeriodPreset>('all');
+  const [preset, setPreset] = useState<PeriodPreset>('mtd');
   const [period, setPeriod] = useState<PeriodRange>(() =>
-    resolvePresetRange('all', [])
+    resolvePresetRange('mtd', [])
   );
   const [compareMode, setCompareMode] = useState<CompareMode>('prev');
 
@@ -378,6 +353,14 @@ export default function App() {
     const rows = filterByPeriod(allCashflowRows, cmpRange);
     return computeStats(rows);
   }, [allCashflowRows, period, compareMode]);
+
+  const isCurrentMonthPreset = preset === 'mtd';
+  const billSummary = useMemo(() => {
+    const billTo = isCurrentMonthPreset
+      ? lastDayOfMonth(period.to.slice(0, 7))
+      : period.to;
+    return summarizeBillsForPeriod(bills, period.from, billTo);
+  }, [bills, period.from, period.to, isCurrentMonthPreset]);
 
   const insights = useMemo(
     () => generateInsights(stats, compareStats, calendar.length),
@@ -731,7 +714,7 @@ export default function App() {
     }
 
     const nextDueDate = opts.advanceRecurring
-      ? advanceDueDateISO(bill.dueDate, bill.frequency)
+      ? advanceBillDueDateISO(bill.dueDate, bill.frequency, bill.anchorDay)
       : bill.dueDate;
     const nextStatus = opts.advanceRecurring ? 'unpaid' : 'paid';
 
@@ -741,6 +724,7 @@ export default function App() {
         category: bill.category,
         amount: bill.amount,
         dueDate: nextDueDate,
+        anchorDay: bill.anchorDay,
         frequency: bill.frequency,
         remindDaysBefore: bill.remindDaysBefore,
         account: opts.account || bill.account,
@@ -819,9 +803,14 @@ export default function App() {
         const sanitized = incomingRows.map((r) =>
           sanitizeTransactionRecord(r, generateLocalId('imp'))
         );
+        const currentYM = todayISO().slice(0, 7);
         saveProfileTransactions(pid, sanitized);
         setTransactions(sanitized);
-        setPreset('all');
+        setPreset(
+          sanitized.length === 0 || sanitized.some((r) => r.date.startsWith(currentYM))
+            ? 'mtd'
+            : 'all'
+        );
         notify('success', `${sanitized.length} transaksi berhasil dimuat ke profil Anda.`);
       } else {
         const existingKeys = new Set(transactions.map(dedupKey));
@@ -842,7 +831,8 @@ export default function App() {
         saveProfileTransactions(pid, next);
         setTransactions(next);
         if (transactions.length === 0 && toAdd.length > 0) {
-          setPreset('all');
+          const currentYM = todayISO().slice(0, 7);
+          setPreset(toAdd.some((r) => r.date.startsWith(currentYM)) ? 'mtd' : 'all');
         }
         notify(
           'success',
@@ -878,7 +868,7 @@ export default function App() {
       saveProfileTransactions(activeProfile.id, next);
       return next;
     });
-    setPreset('all');
+    setPreset('mtd');
     setExpandedDays({});
     notify(
       'success',
@@ -1115,7 +1105,7 @@ export default function App() {
     setActiveProfileId(target.id);
     setUnlockedProfileId(target.id);
     setGateOpen(false);
-    setPreset('all');
+    setPreset('mtd');
     notify('info', `Membuka profil ${target.name}.`);
     return true;
   };
@@ -1144,7 +1134,7 @@ export default function App() {
     setActiveProfileId(id);
     setUnlockedProfileId(id);
     setGateOpen(false);
-    setPreset('all');
+    setPreset('mtd');
     notify('success', `Profil "${nextProfile.name}" siap digunakan.`);
   };
 
@@ -1160,7 +1150,7 @@ export default function App() {
     setActiveProfileId(target.id);
     setUnlockedProfileId(target.id);
     setGateOpen(false);
-    setPreset('all');
+    setPreset('mtd');
     notify('info', `Beralih ke profil ${target.name}.`);
   };
 
@@ -1213,7 +1203,13 @@ export default function App() {
     setActiveProfileId(id);
     setUnlockedProfileId(id);
     setGateOpen(false);
-    setPreset('all');
+    const currentYM = todayISO().slice(0, 7);
+    setPreset(
+      parsed.transactions.length === 0 ||
+        parsed.transactions.some((r) => r.date.startsWith(currentYM))
+        ? 'mtd'
+        : 'all'
+    );
     notify(
       'success',
       `Profil "${restoredProfile.name}" dipulihkan (${parsed.transactions.length} transaksi, ${parsed.bills.length} E-Bill).`
@@ -1419,6 +1415,9 @@ export default function App() {
                 compareStats={compareStats}
                 calendarDays={calendar.length}
                 txCount={txCountInPeriod}
+                billSummary={billSummary}
+                isCurrentMonthBillWindow={isCurrentMonthPreset}
+                onOpenEBills={() => setActiveNav('ebill')}
               />
 
               <ChartFilterBar

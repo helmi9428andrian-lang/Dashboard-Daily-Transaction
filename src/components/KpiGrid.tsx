@@ -3,13 +3,21 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  ChevronRight,
   PiggyBank,
+  Receipt,
   Scale,
   X,
 } from 'lucide-react';
 import type { PeriodStats } from '../types/finance';
+import type { PeriodBillSummary } from '../utils/ebill';
 import { computeDelta } from '../utils/financeEngine';
-import { formatCompactRp, formatRp } from '../utils/format';
+import {
+  formatCompactRp,
+  formatDateLabel,
+  formatRp,
+  formatSignedRp,
+} from '../utils/format';
 import {
   AnimatedNumber,
   WORTHFUL_SHEET_SPRING,
@@ -21,15 +29,28 @@ interface KpiGridProps {
   compareStats: PeriodStats | null;
   calendarDays: number;
   txCount: number;
+  billSummary: PeriodBillSummary;
+  isCurrentMonthBillWindow?: boolean;
+  onOpenEBills?: () => void;
 }
 
-type KpiTileId = 'income' | 'expense' | 'net' | 'savings';
+type KpiTileId = 'income' | 'expense' | 'net' | 'savings' | 'bills';
+
+function formatBillPct(pct: number): string {
+  if (pct <= 0) return '0%';
+  if (pct < 0.1) return '<0,1%';
+  if (pct < 10) return `${pct.toFixed(1).replace('.', ',')}%`;
+  return `${Math.round(pct)}%`;
+}
 
 export const KpiGrid: React.FC<KpiGridProps> = ({
   stats,
   compareStats,
   calendarDays,
   txCount,
+  billSummary,
+  isCurrentMonthBillWindow = false,
+  onOpenEBills,
 }) => {
   const [expandedTile, setExpandedTile] = useState<KpiTileId | null>(null);
 
@@ -57,6 +78,30 @@ export const KpiGrid: React.FC<KpiGridProps> = ({
 
   const totalFlow = stats.i + stats.e;
   const incomeRatio = totalFlow > 0 ? stats.i / totalFlow : 0;
+
+  const billRatioPct = stats.i > 0 ? (billSummary.total / stats.i) * 100 : null;
+  const rawPaidPct = stats.i > 0 ? (billSummary.paidTotal / stats.i) * 100 : 0;
+  const rawUnpaidPct = stats.i > 0 ? (billSummary.unpaidTotal / stats.i) * 100 : 0;
+  const billBarScale = rawPaidPct + rawUnpaidPct > 100 ? 100 / (rawPaidPct + rawUnpaidPct) : 1;
+  const paidBarWidth = rawPaidPct > 0 ? Math.max(1.5, rawPaidPct * billBarScale) : 0;
+  const unpaidBarWidth =
+    rawUnpaidPct > 0 ? Math.min(100 - paidBarWidth, Math.max(1.5, rawUnpaidPct * billBarScale)) : 0;
+
+  const billToneClass =
+    billRatioPct === null
+      ? 'text-neutral-400 dark:text-neutral-500'
+      : billRatioPct > 50
+        ? 'text-rose-600 dark:text-rose-400'
+        : billRatioPct > 30
+          ? 'text-amber-700 dark:text-amber-400'
+          : 'text-emerald-700 dark:text-emerald-400';
+
+  const unpaidBarClass =
+    billRatioPct !== null && billRatioPct > 50
+      ? 'bg-rose-500 dark:bg-rose-400'
+      : billRatioPct !== null && billRatioPct > 30
+        ? 'bg-amber-500 dark:bg-amber-400'
+        : 'bg-violet-500 dark:bg-violet-400';
 
   return (
     <>
@@ -228,6 +273,91 @@ export const KpiGrid: React.FC<KpiGridProps> = ({
             </p>
           </motion.button>
         </div>
+
+        {/* Slim E-Bill share vs income strip */}
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.992 }}
+          transition={WORTHFUL_SPRING}
+          onClick={() => setExpandedTile('bills')}
+          className="lg:col-span-2 bento-card rounded-[24px]! sm:rounded-[28px]! px-3.5 sm:px-5 pt-3 sm:pt-3.5 pb-2.5 sm:pb-3 text-left cursor-pointer hover:bg-neutral-900/[0.02] dark:hover:bg-white/[0.03] transition-colors flex flex-col gap-2"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-violet-500/12 text-violet-700 dark:text-violet-300 inline-flex items-center justify-center shrink-0">
+                <Receipt className="w-3.5 h-3.5" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-1.5 min-w-0">
+                  <span className="text-[11px] sm:text-xs font-bold text-neutral-900 dark:text-white shrink-0">
+                    Porsi E-Bill
+                  </span>
+                  <span className="text-[10px] sm:text-[11px] text-neutral-400 dark:text-neutral-500 truncate">
+                    dari uang masuk
+                  </span>
+                </div>
+                <p className="text-[10px] sm:text-xs font-mono-num tabular-nums text-neutral-500 dark:text-neutral-400 truncate">
+                  {billSummary.count > 0 ? (
+                    <>
+                      <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                        {formatRp(billSummary.total)}
+                      </span>
+                      {stats.i > 0
+                        ? ` / ${formatCompactRp(stats.i)}`
+                        : ' · belum ada uang masuk'}
+                      {billSummary.paidCount === billSummary.count
+                        ? ' · semua lunas'
+                        : billSummary.paidCount > 0
+                          ? ` · ${billSummary.paidCount}/${billSummary.count} lunas`
+                          : ` · ${billSummary.unpaidCount} belum bayar`}
+                    </>
+                  ) : (
+                    `Belum ada tagihan ${isCurrentMonthBillWindow ? 'bulan ini' : 'periode ini'}`
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <span className={`text-[15px] sm:text-xl font-extrabold font-mono-num tabular-nums ${billToneClass}`}>
+                {billRatioPct !== null ? (
+                  billRatioPct > 0 && billRatioPct < 0.1 ? (
+                    '<0,1%'
+                  ) : (
+                    <AnimatedNumber
+                      value={Math.round(billRatioPct * 10)}
+                      formatter={(tenths) => formatBillPct(tenths / 10)}
+                    />
+                  )
+                ) : (
+                  '—'
+                )}
+              </span>
+              <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
+            </div>
+          </div>
+
+          <div className="h-1 rounded-full bg-neutral-900/[0.06] dark:bg-white/[0.08] overflow-hidden flex">
+            {paidBarWidth > 0 && (
+              <motion.div
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="h-full origin-left bg-emerald-500 dark:bg-emerald-400"
+                style={{ width: `${paidBarWidth}%` }}
+              />
+            )}
+            {unpaidBarWidth > 0 && (
+              <motion.div
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                className={`h-full origin-left ${unpaidBarClass}`}
+                style={{ width: `${unpaidBarWidth}%` }}
+              />
+            )}
+          </div>
+        </motion.button>
       </section>
 
       {/* Worthful Interactive Full-Insight Overlay Sheet for Tapped Tile */}
@@ -258,10 +388,16 @@ export const KpiGrid: React.FC<KpiGridProps> = ({
                         ? 'Rincian Pengeluaran Terbesar'
                         : expandedTile === 'net'
                           ? 'Ringkasan Arus Kas Bersih'
-                          : 'Analisis Rasio Tabungan'}
+                          : expandedTile === 'bills'
+                            ? 'Porsi E-Bill vs Uang Masuk'
+                            : 'Analisis Rasio Tabungan'}
                   </h3>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Detail cepat kategori pada periode aktif
+                    {expandedTile === 'bills'
+                      ? isCurrentMonthBillWindow
+                        ? 'Tagihan sepanjang bulan ini dibanding pemasukan berjalan'
+                        : 'Tagihan pada periode aktif dibanding total pemasukan'
+                      : 'Detail cepat kategori pada periode aktif'}
                   </p>
                 </div>
                 <button
@@ -363,6 +499,137 @@ export const KpiGrid: React.FC<KpiGridProps> = ({
                     {stats.max && (
                       <div className="p-3 rounded-2xl bg-neutral-50 dark:bg-white/[0.04] text-neutral-600 dark:text-neutral-300">
                         Pengeluaran tunggal terbesar: <strong className="text-neutral-950 dark:text-white">{formatRp(stats.max.amount)}</strong> ({stats.max.category})
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {expandedTile === 'bills' && (
+                  <div className="space-y-3 text-xs">
+                    <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+                      <div className="flex justify-between py-2">
+                        <span className="text-neutral-500 dark:text-neutral-400">
+                          Total Uang Masuk
+                        </span>
+                        <span className="font-mono-num tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+                          {formatRp(stats.i)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <span className="text-neutral-500 dark:text-neutral-400">
+                          Total E-Bill ({billSummary.count})
+                        </span>
+                        <span className="font-mono-num tabular-nums font-bold text-neutral-950 dark:text-white">
+                          {formatRp(billSummary.total)}
+                          {billRatioPct !== null && (
+                            <span className={`ml-1.5 ${billToneClass}`}>
+                              ({formatBillPct(billRatioPct)})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {billSummary.count > 0 && (
+                        <>
+                          <div className="flex justify-between py-2">
+                            <span className="text-neutral-500 dark:text-neutral-400">
+                              Sudah Dibayar ({billSummary.paidCount})
+                            </span>
+                            <span className="font-mono-num tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
+                              {formatRp(billSummary.paidTotal)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between py-2">
+                            <span className="text-neutral-500 dark:text-neutral-400">
+                              Belum Dibayar ({billSummary.unpaidCount})
+                            </span>
+                            <span className="font-mono-num tabular-nums font-semibold text-amber-700 dark:text-amber-400">
+                              {formatRp(billSummary.unpaidTotal)}
+                            </span>
+                          </div>
+                        </>
+                      )}
+                      {stats.i > 0 && (
+                        <div className="flex justify-between py-2">
+                          <span className="font-bold text-neutral-950 dark:text-white">
+                            Sisa Setelah E-Bill
+                          </span>
+                          <span
+                            className={`font-mono-num tabular-nums text-sm font-extrabold ${
+                              stats.i - billSummary.total >= 0
+                                ? 'text-neutral-950 dark:text-white'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {formatSignedRp(stats.i - billSummary.total)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    {billSummary.items.length > 0 ? (
+                      <div className="pt-1 border-t border-black/[0.06] dark:border-white/[0.08]">
+                        <p className="text-[11px] font-bold text-neutral-500 dark:text-neutral-400 mb-1.5">
+                          Daftar Tagihan
+                        </p>
+                        <div className="max-h-52 overflow-y-auto divide-y divide-black/[0.045] dark:divide-white/[0.055]">
+                          {billSummary.items.map((item) => {
+                            const itemPct =
+                              stats.i > 0 ? (item.bill.amount / stats.i) * 100 : null;
+                            return (
+                              <div
+                                key={`${item.bill.id}-${item.date}-${item.paid ? 1 : 0}`}
+                                className="py-2 flex items-center justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-neutral-900 dark:text-white truncate">
+                                    {item.bill.title}
+                                  </p>
+                                  <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                                    {formatDateLabel(item.date)} ·{' '}
+                                    <span
+                                      className={
+                                        item.paid
+                                          ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                          : 'text-amber-600 dark:text-amber-400 font-semibold'
+                                      }
+                                    >
+                                      {item.paid ? 'Lunas' : 'Belum bayar'}
+                                    </span>
+                                  </p>
+                                </div>
+                                <div className="text-right font-mono-num tabular-nums shrink-0">
+                                  <p className="font-bold text-neutral-900 dark:text-white">
+                                    {formatRp(item.bill.amount)}
+                                  </p>
+                                  {itemPct !== null && (
+                                    <p className="text-[10px] text-neutral-400 dark:text-neutral-500">
+                                      {formatBillPct(itemPct)}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400 py-3 text-center">
+                        Belum ada tagihan E-Bill yang tercatat pada rentang ini.
+                      </p>
+                    )}
+
+                    {onOpenEBills && (
+                      <div className="pt-2 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpandedTile(null);
+                            onOpenEBills();
+                          }}
+                          className="px-4 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
+                        >
+                          {billSummary.count > 0 ? 'Kelola E-Bill' : 'Tambah E-Bill'}
+                        </button>
                       </div>
                     )}
                   </div>

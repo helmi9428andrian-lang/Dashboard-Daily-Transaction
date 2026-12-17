@@ -2,6 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { BellRing, X } from 'lucide-react';
 import type { AccountTemplateItem, BillFrequency, EBill } from '../types/finance';
+import {
+  isDay31ISO,
+  normalizeBillDueDateISO,
+  resolveBillAnchorDay,
+} from '../utils/ebill';
 import { todayISO } from '../utils/format';
 import { FormattedNumberInput } from './FormattedNumberInput';
 import { WorthfulDatePicker } from './WorthfulDatePicker';
@@ -62,7 +67,8 @@ export const EBillModal: React.FC<EBillModalProps> = ({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Tagihan & Utilitas');
   const [amountStr, setAmountStr] = useState('');
-  const [dueDate, setDueDate] = useState(todayISO());
+  const [dueDate, setDueDate] = useState(() => normalizeBillDueDateISO(todayISO()));
+  const [adjustedFrom31, setAdjustedFrom31] = useState(false);
   const [frequency, setFrequency] = useState<BillFrequency>('monthly');
   const [remindDaysBefore, setRemindDaysBefore] = useState(3);
   const [account, setAccount] = useState('');
@@ -78,25 +84,34 @@ export const EBillModal: React.FC<EBillModalProps> = ({
     if (!open) return;
     setErrorMsg('');
     if (editingBill) {
+      const rawDue = editingBill.dueDate || todayISO();
       setTitle(editingBill.title);
       setCategory(editingBill.category || 'Tagihan & Utilitas');
       setAmountStr(String(editingBill.amount));
-      setDueDate(editingBill.dueDate || todayISO());
+      setDueDate(normalizeBillDueDateISO(rawDue));
+      setAdjustedFrom31(isDay31ISO(rawDue));
       setFrequency(editingBill.frequency);
       setRemindDaysBefore(editingBill.remindDaysBefore);
       setAccount(editingBill.account || accountNames[0] || '');
       setNote(editingBill.note || '');
     } else {
+      const rawDue = initialDueDate || todayISO();
       setTitle('');
       setCategory('Tagihan & Utilitas');
       setAmountStr('');
-      setDueDate(initialDueDate || todayISO());
+      setDueDate(normalizeBillDueDateISO(rawDue));
+      setAdjustedFrom31(isDay31ISO(rawDue));
       setFrequency('monthly');
       setRemindDaysBefore(3);
       setAccount(accountNames[0] || '');
       setNote('');
     }
   }, [open, editingBill, initialDueDate, accountNames]);
+
+  const handleDueDateChange = (nextISO: string) => {
+    setDueDate(normalizeBillDueDateISO(nextISO));
+    setAdjustedFrom31(isDay31ISO(nextISO));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,12 +126,26 @@ export const EBillModal: React.FC<EBillModalProps> = ({
       return;
     }
 
+    const normalizedDue = normalizeBillDueDateISO(dueDate);
+    const isMonthAnchored = frequency === 'monthly' || frequency === 'yearly';
+    const prevNormalizedDue = editingBill
+      ? normalizeBillDueDateISO(editingBill.dueDate)
+      : '';
+    const dateUnchanged = Boolean(editingBill && normalizedDue === prevNormalizedDue);
+    const anchorDay = isMonthAnchored
+      ? resolveBillAnchorDay(
+          normalizedDue,
+          dateUnchanged ? editingBill?.anchorDay : undefined
+        )
+      : undefined;
+
     onSave(
       {
         title: cleanTitle,
         category: category.trim() || 'Tagihan & Utilitas',
         amount: numAmount,
-        dueDate,
+        dueDate: normalizedDue,
+        ...(anchorDay !== undefined ? { anchorDay } : {}),
         frequency,
         remindDaysBefore,
         account: account.trim(),
@@ -258,7 +287,12 @@ export const EBillModal: React.FC<EBillModalProps> = ({
                   <label className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1">
                     Tanggal Jatuh Tempo *
                   </label>
-                  <WorthfulDatePicker value={dueDate} onChange={setDueDate} />
+                  <WorthfulDatePicker value={dueDate} onChange={handleDueDateChange} />
+                  {adjustedFrom31 && (
+                    <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
+                      Tanggal 31 otomatis dimajukan ke tanggal 30.
+                    </p>
+                  )}
                 </div>
               </div>
 

@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ArrowLeft, ChevronRight, Pencil } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Pencil, SlidersHorizontal } from 'lucide-react';
 import type { DaySummary, PeriodRange, Transaction } from '../types/finance';
 import {
   type BreakdownMode,
@@ -661,7 +661,8 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
   } | null>(null);
   const [subFilter, setSubFilter] = useState<string>('');
   const [sortOrder, setSortOrder] = useState<'newest' | 'largest'>('newest');
-  const [sliceLimit, setSliceLimit] = useState<SliceLimit>(8);
+  const [sliceLimit, setSliceLimit] = useState<SliceLimit>(5);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [hoveredSubIdx, setHoveredSubIdx] = useState<number | null>(null);
 
@@ -797,7 +798,11 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
   };
 
   const handleRowOrSliceClick = (label: string, color: string) => {
-    if (label === 'Lainnya') return;
+    if (label === 'Lainnya') {
+      setSliceLimit(999);
+      setHoveredIdx(null);
+      return;
+    }
     setSelectedGroup({ kind: mode, label, color });
     setSubFilter('');
     setHoveredIdx(null);
@@ -808,19 +813,21 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
   const hoveredColor =
     hoveredIdx !== null ? CHART_PALETTE[hoveredIdx % CHART_PALETTE.length] : '#10B981';
 
+  const showAccountFilter = !globalAccountFilter && mode !== 'acc' && availableAccounts.length > 1;
+  const showLimitFilter = !selectedGroup;
+  const hasFilterPopover = showAccountFilter || showLimitFilter;
+  const hasCustomFilter = (showAccountFilter && localAccount !== '') || sliceLimit !== 5;
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={WORTHFUL_SPRING}
-      className="bento-card p-5 sm:p-6 flex flex-col"
+      className="bento-card rounded-[24px]! sm:rounded-[28px]! p-4 sm:p-5 flex flex-col"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
-            {title}
-            {effectiveAccount ? ` · ${effectiveAccount}` : ''}
-          </h2>
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
           {selectedGroup && (
             <button
               type="button"
@@ -830,506 +837,367 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                 setHoveredIdx(null);
                 setHoveredSubIdx(null);
               }}
-              className="mt-0.5 inline-flex items-center gap-1 text-xs font-bold text-neutral-700 dark:text-neutral-200 hover:text-neutral-950 dark:hover:text-white"
+              aria-label={`Kembali ke semua ${mode === 'cat' ? 'kategori' : mode === 'sub' ? 'subkategori' : 'akun'}`}
+              className="w-7 h-7 rounded-full inline-flex items-center justify-center bg-neutral-100/90 dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/[0.12] transition-colors shrink-0 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali ke semua {mode === 'cat' ? 'kategori' : mode === 'sub' ? 'subkategori' : 'akun'}</span>
+            </button>
+          )}
+          <h2 className="text-[15px] sm:text-base font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
+            {selectedGroup ? selectedGroup.label : title}
+            {!selectedGroup && effectiveAccount ? ` · ${effectiveAccount}` : ''}
+          </h2>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05]"
+            role="group"
+            aria-label="Format tampilan nilai"
+          >
+            {(
+              [
+                ['pct', '%'],
+                ['rp', 'Rp'],
+              ] as const
+            ).map(([k, lbl]) => {
+              const act = valueMode === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setValueMode(k)}
+                  className={`relative px-2.5 py-1 text-[11px] font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    act
+                      ? 'text-neutral-950 dark:text-white'
+                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {act && (
+                    <motion.span
+                      layoutId={`worthful-donut-val-${uid}`}
+                      transition={WORTHFUL_SPRING}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{lbl}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {hasFilterPopover && (
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((prev) => !prev)}
+              aria-expanded={filtersOpen}
+              aria-label={`Atur tampilan ${title}`}
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                filtersOpen
+                  ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                  : hasCustomFilter
+                    ? 'bg-emerald-600/12 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300'
+                    : 'bg-neutral-100/90 dark:bg-white/[0.06] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/75 dark:hover:bg-white/[0.11]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
-
-        <div
-          className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] shrink-0"
-          role="group"
-          aria-label="Format tampilan nilai"
-        >
-          {(
-            [
-              ['pct', '% Persen'],
-              ['rp', 'Rp Nominal'],
-            ] as const
-          ).map(([k, lbl]) => {
-            const act = valueMode === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setValueMode(k)}
-                className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  act
-                    ? 'text-neutral-950 dark:text-white'
-                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                }`}
-              >
-                {act && (
-                  <motion.span
-                    layoutId={`worthful-donut-val-${uid}`}
-                    transition={WORTHFUL_SPRING}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
-                  />
-                )}
-                <span className="relative z-10">{lbl}</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-black/[0.05] dark:border-white/[0.07]">
-        <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
-          {(
-            [
-              ['cat', 'Kategori'],
-              ['sub', 'Subkategori'],
-              ['acc', 'Akun'],
-            ] as const
-          ).map(([m, lbl]) => {
-            const act = mode === m;
-            return (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setSelectedGroup(null);
-                  setSubFilter('');
-                  setMode(m);
-                  setHoveredIdx(null);
-                }}
-                className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                  act
-                    ? 'text-neutral-950 dark:text-white'
-                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                }`}
-              >
-                {act && (
-                  <motion.span
-                    layoutId={`worthful-donut-mode-${uid}`}
-                    transition={WORTHFUL_SPRING}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
-                  />
-                )}
-                <span className="relative z-10">{lbl}</span>
-              </button>
-            );
-          })}
-        </div>
+      {/* Mode segmented bar */}
+      <div className="mt-2 pb-2.5 mb-3 border-b border-black/[0.05] dark:border-white/[0.06]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05]">
+            {(
+              [
+                ['cat', 'Kategori', 'Kategori'],
+                ['sub', 'Sub', 'Subkategori'],
+                ['acc', 'Akun', 'Akun'],
+              ] as const
+            ).map(([m, shortLbl, fullLbl]) => {
+              const act = mode === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => {
+                    setSelectedGroup(null);
+                    setSubFilter('');
+                    setMode(m);
+                    setHoveredIdx(null);
+                  }}
+                  className={`relative px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    act
+                      ? 'text-neutral-950 dark:text-white'
+                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                  }`}
+                >
+                  {act && (
+                    <motion.span
+                      layoutId={`worthful-donut-mode-${uid}`}
+                      transition={WORTHFUL_SPRING}
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10 sm:hidden">{shortLbl}</span>
+                  <span className="relative z-10 hidden sm:inline">{fullLbl}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="flex items-center gap-2">
-          {!globalAccountFilter && mode !== 'acc' && (
-            <select
-              aria-label={`Filter akun untuk ${title}`}
-              value={localAccount}
-              onChange={(e) => {
-                setLocalAccount(e.target.value);
-                setSelectedGroup(null);
-                setHoveredIdx(null);
-              }}
-              className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
-            >
-              <option value="">Semua Akun</option>
-              {availableAccounts.map((acc) => (
-                <option key={acc} value={acc}>
-                  {acc}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {!selectedGroup && (
-            <select
-              aria-label={`Jumlah item ${title}`}
-              value={sliceLimit}
-              onChange={(e) => setSliceLimit(Number(e.target.value) as SliceLimit)}
-              className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
-            >
-              <option value={5}>Top 5</option>
-              <option value={8}>Top 8</option>
-              <option value={999}>Semua</option>
-            </select>
+          {total > 0 && !selectedGroup && (
+            <span className="text-[11px] font-mono-num tabular-nums font-semibold text-neutral-400 dark:text-neutral-500 shrink-0">
+              {entries.length} item
+            </span>
           )}
         </div>
+
+        <AnimatePresence initial={false}>
+          {filtersOpen && hasFilterPopover && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+              className="mt-2 flex flex-wrap items-center gap-2"
+            >
+              {showAccountFilter && (
+                <select
+                  aria-label={`Filter akun untuk ${title}`}
+                  value={localAccount}
+                  onChange={(e) => {
+                    setLocalAccount(e.target.value);
+                    setSelectedGroup(null);
+                    setHoveredIdx(null);
+                  }}
+                  className="bg-neutral-100/85 dark:bg-white/[0.05] rounded-full px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 dark:focus:ring-white/25 cursor-pointer"
+                >
+                  <option value="">Semua Akun</option>
+                  {availableAccounts.map((acc) => (
+                    <option key={acc} value={acc}>
+                      {acc}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {showLimitFilter && (
+                <select
+                  aria-label={`Jumlah item ${title}`}
+                  value={sliceLimit}
+                  onChange={(e) => setSliceLimit(Number(e.target.value) as SliceLimit)}
+                  className="bg-neutral-100/85 dark:bg-white/[0.05] rounded-full px-3 py-1.5 text-xs font-medium text-neutral-800 dark:text-neutral-100 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 dark:focus:ring-white/25 cursor-pointer"
+                >
+                  <option value={5}>Top 5</option>
+                  <option value={8}>Top 8</option>
+                  <option value={999}>Semua</option>
+                </select>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {total === 0 ? (
-        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
-          Tidak ada data untuk filter ini pada periode terpilih.
+        <div className="flex-1 min-h-[112px] flex items-center justify-center text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
+          Belum ada data pada periode ini.
         </div>
       ) : (
         <AnimatePresence mode="wait">
           {selectedGroup ? (
             <motion.div
               key={`detail-${selectedGroup.kind}-${selectedGroup.label}`}
-              initial={{ opacity: 0, y: 8 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18 }}
-              className="space-y-3.5"
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+              className="space-y-3"
             >
-              {/* Category Header Banner */}
+              {/* Compact Group Summary */}
               {(() => {
                 const { Icon, box } = getWorthfulCategoryMeta(selectedGroup.label, type);
                 const groupSum = selectedTransactions.reduce((s, t) => s + t.amount, 0);
                 const sharePct = total > 0 ? (groupSum / total) * 100 : 0;
                 return (
-                  <div className="rounded-2xl bg-neutral-100/80 dark:bg-white/[0.05] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${box}`}
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${box}`}
                       >
-                        <Icon className="w-5 h-5" />
+                        <Icon className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-extrabold text-neutral-950 dark:text-white truncate">
-                          {selectedGroup.label}
-                        </div>
-                        <div className="text-xs text-neutral-500 dark:text-neutral-400 font-mono-num tabular-nums">
-                          {selectedTransactions.length} transaksi ·{' '}
+                        <div className="text-xs font-mono-num tabular-nums text-neutral-500 dark:text-neutral-400 truncate">
+                          {selectedTransactions.length} tx ·{' '}
                           {sharePct.toFixed(1).replace('.', ',')}% dari total
+                        </div>
+                        <div
+                          className={`text-sm font-extrabold font-mono-num tabular-nums ${
+                            type === 1
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {type === 1 ? '+' : '−'}
+                          {formatRp(visibleDetailSum)}
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-right ml-auto">
-                      <div
-                        className={`text-base font-extrabold font-mono-num tabular-nums ${
-                          type === 1
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        {type === 1 ? '+' : '−'}
-                        {formatRp(visibleDetailSum)}
-                      </div>
-                      <div className="inline-flex items-center gap-1 mt-1">
-                        {(['newest', 'largest'] as const).map((sKey) => (
-                          <button
-                            key={sKey}
-                            type="button"
-                            onClick={() => setSortOrder(sKey)}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
-                              sortOrder === sKey
-                                ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
-                                : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                            }`}
-                          >
-                            {sKey === 'newest' ? 'Terbaru' : 'Terbesar'}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
+                      {(['newest', 'largest'] as const).map((sKey) => (
+                        <button
+                          key={sKey}
+                          type="button"
+                          onClick={() => setSortOrder(sKey)}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-colors cursor-pointer ${
+                            sortOrder === sKey
+                              ? 'bg-white dark:bg-[#232328] text-neutral-950 dark:text-white shadow-xs'
+                              : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                          }`}
+                        >
+                          {sKey === 'newest' ? 'Terbaru' : 'Terbesar'}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Subcategory / Account-Category Donut + Progress Bar Graph */}
+              {/* Slim Segmented Sub-Breakdown */}
               {drillBreakdown.hasGraph && (() => {
                 const subTotal = drillBreakdown.total;
                 const subItems = drillBreakdown.items;
-                const activeSubEntry =
-                  hoveredSubIdx !== null && subItems[hoveredSubIdx]
-                    ? { item: subItems[hoveredSubIdx], idx: hoveredSubIdx }
-                    : subFilter
-                      ? (() => {
-                          const foundIdx = subItems.findIndex((x) => x.name === subFilter);
-                          return foundIdx >= 0 ? { item: subItems[foundIdx], idx: foundIdx } : null;
-                        })()
-                      : null;
-                let subOffsetAcc = 0;
 
                 return (
-                  <div className="rounded-2xl border border-black/[0.05] dark:border-white/[0.07] bg-neutral-50/60 dark:bg-white/[0.02] p-3.5 sm:p-4">
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                        {selectedGroup.kind === 'cat'
-                          ? `Grafik Subkategori · ${selectedGroup.label}`
-                          : `Grafik Kategori · ${selectedGroup.label}`}
-                      </span>
-                      {subFilter && (
-                        <button
-                          type="button"
-                          onClick={() => setSubFilter('')}
-                          className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200 hover:text-neutral-950 dark:hover:text-white underline underline-offset-2"
-                        >
-                          Tampilkan semua
-                        </button>
-                      )}
+                  <div className="space-y-2">
+                    <div className="h-2 w-full rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden flex gap-px">
+                      {subItems.map((sc, i) => {
+                        const pct = (sc.sum / subTotal) * 100;
+                        const color = CHART_PALETTE[i % CHART_PALETTE.length];
+                        const isSelected = subFilter === sc.name;
+                        const isHover = hoveredSubIdx === i;
+                        const dimmed = (hoveredSubIdx !== null || subFilter !== '') && !isHover && !isSelected;
+                        return (
+                          <button
+                            key={sc.name}
+                            type="button"
+                            aria-label={`Filter ${sc.name}`}
+                            onMouseEnter={() => setHoveredSubIdx(i)}
+                            onMouseLeave={() => setHoveredSubIdx(null)}
+                            onClick={() =>
+                              setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
+                            }
+                            className={`h-full transition-opacity cursor-pointer ${dimmed ? 'opacity-25' : 'opacity-100'}`}
+                            style={{
+                              width: `${Math.max(2, pct)}%`,
+                              backgroundColor: color,
+                            }}
+                          />
+                        );
+                      })}
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
-                      <div className="relative w-36 h-36 shrink-0">
-                        <svg
-                          viewBox="0 0 120 120"
-                          className="w-full h-full select-none"
-                          role="img"
-                          aria-label={`Grafik rincian ${selectedGroup.label}`}
-                        >
-                          <circle
-                            cx={60}
-                            cy={60}
-                            r={42}
-                            fill="none"
-                            className="stroke-neutral-200/70 dark:stroke-white/[0.06]"
-                            strokeWidth={16}
-                          />
-                          {subItems.map((sc, i) => {
-                            const len = (sc.sum / subTotal) * C;
-                            const dash = Math.max(len - 1.2, 0);
-                            const strokeOffset = -subOffsetAcc;
-                            subOffsetAcc += len;
-                            const isSelected = subFilter === sc.name;
-                            const isHover = hoveredSubIdx === i;
-                            const hasHighlight = hoveredSubIdx !== null || subFilter !== '';
-                            const dimmed = hasHighlight && !isHover && !isSelected;
-                            const color = CHART_PALETTE[i % CHART_PALETTE.length];
-
-                            return (
-                              <motion.circle
-                                key={`${selectedGroup.label}-sub-${sc.name}-${subTotal}`}
-                                cx={60}
-                                cy={60}
-                                r={42}
-                                fill="none"
-                                stroke={color}
-                                strokeWidth={isHover || isSelected ? 20 : 16}
-                                strokeOpacity={dimmed ? 0.28 : 1}
-                                initial={{ strokeDasharray: `0 ${C}` }}
-                                animate={{ strokeDasharray: `${dash} ${C - dash}` }}
-                                transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-                                strokeDashoffset={strokeOffset}
-                                transform="rotate(-90 60 60)"
-                                className="cursor-pointer transition-[stroke-width,stroke-opacity] duration-150"
-                                onMouseEnter={() => setHoveredSubIdx(i)}
-                                onMouseLeave={() => setHoveredSubIdx(null)}
-                                onClick={() =>
-                                  setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
-                                }
-                              />
-                            );
-                          })}
-
-                          <text
-                            x={60}
-                            y={54}
-                            textAnchor="middle"
-                            fontSize={7.8}
-                            className="fill-neutral-400 dark:fill-neutral-500"
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {subItems.map((sc, i) => {
+                        const pct = (sc.sum / subTotal) * 100;
+                        const color = CHART_PALETTE[i % CHART_PALETTE.length];
+                        const isSelected = subFilter === sc.name;
+                        return (
+                          <button
+                            key={sc.name}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onMouseEnter={() => setHoveredSubIdx(i)}
+                            onMouseLeave={() => setHoveredSubIdx(null)}
+                            onClick={() =>
+                              setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
+                            }
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                                : 'bg-neutral-100/80 dark:bg-white/[0.05] text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
+                            }`}
                           >
-                            {activeSubEntry
-                              ? activeSubEntry.item.name.slice(0, 14)
-                              : `${subItems.length} ${selectedGroup.kind === 'cat' ? 'sub' : 'kat'}`}
-                          </text>
-                          <text
-                            x={60}
-                            y={68}
-                            textAnchor="middle"
-                            fontSize={10.5}
-                            fontWeight={700}
-                            className="fill-neutral-950 dark:fill-white font-mono-num"
-                          >
-                            {activeSubEntry
-                              ? formatMetric(activeSubEntry.item.sum, subTotal)
-                              : formatCompactRp(subTotal)}
-                          </text>
-                        </svg>
-
-                        {hoveredSubIdx !== null && subItems[hoveredSubIdx] && (
-                          <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl px-3 py-2 shadow-2xl">
-                            <div className="flex items-center gap-2 text-xs">
-                              <span
-                                className="w-2.5 h-2.5 rounded-xs shrink-0"
-                                style={{
-                                  backgroundColor:
-                                    CHART_PALETTE[hoveredSubIdx % CHART_PALETTE.length],
-                                }}
-                              />
-                              <span className="font-bold text-neutral-950 dark:text-white">
-                                {subItems[hoveredSubIdx].name}
-                              </span>
-                            </div>
-                            <div className="mt-1 flex items-baseline gap-2 text-xs font-mono-num tabular-nums">
-                              <span className="font-semibold text-neutral-900 dark:text-neutral-100">
-                                {formatRp(subItems[hoveredSubIdx].sum)}
-                              </span>
-                              <span className="text-neutral-500 dark:text-neutral-400">
-                                ({((subItems[hoveredSubIdx].sum / subTotal) * 100)
-                                  .toFixed(1)
-                                  .replace('.', ',')}
-                                %)
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex-1 w-full space-y-1.5 max-h-[176px] overflow-y-auto pr-1">
-                        {subItems.map((sc, i) => {
-                          const pct = subTotal > 0 ? (sc.sum / subTotal) * 100 : 0;
-                          const pctLabel = `${pct.toFixed(1).replace('.', ',')}%`;
-                          const color = CHART_PALETTE[i % CHART_PALETTE.length];
-                          const isSelected = subFilter === sc.name;
-                          const isHover = hoveredSubIdx === i;
-
-                          return (
-                            <button
-                              key={sc.name}
-                              type="button"
-                              onMouseEnter={() => setHoveredSubIdx(i)}
-                              onMouseLeave={() => setHoveredSubIdx(null)}
-                              onClick={() =>
-                                setSubFilter((prev) => (prev === sc.name ? '' : sc.name))
-                              }
-                              className={`w-full text-left py-1.5 px-2.5 rounded-xl transition-colors cursor-pointer ${
-                                isSelected
-                                  ? 'bg-neutral-950/[0.07] dark:bg-white/[0.11] ring-1 ring-neutral-950/15 dark:ring-white/20'
-                                  : isHover
-                                    ? 'bg-neutral-100/95 dark:bg-white/[0.07]'
-                                    : 'hover:bg-neutral-100/70 dark:hover:bg-white/[0.04]'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <span
-                                    className="w-2.5 h-2.5 rounded-xs shrink-0"
-                                    style={{ backgroundColor: color }}
-                                    aria-hidden="true"
-                                  />
-                                  <span className="text-xs font-bold text-neutral-900 dark:text-neutral-100 truncate">
-                                    {sc.name}
-                                  </span>
-                                  <span className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums shrink-0">
-                                    ({sc.count})
-                                  </span>
-                                </div>
-
-                                <span className="text-[11px] font-mono-num tabular-nums whitespace-nowrap shrink-0">
-                                  {valueMode === 'pct' ? (
-                                    <>
-                                      <strong className="font-bold text-neutral-950 dark:text-white">
-                                        {pctLabel}
-                                      </strong>
-                                      <span className="text-neutral-400 dark:text-neutral-500 ml-1">
-                                        · {formatCompactRp(sc.sum)}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <strong className="font-bold text-neutral-950 dark:text-white">
-                                        {formatCompactRp(sc.sum)}
-                                      </strong>
-                                      <span className="text-neutral-400 dark:text-neutral-500 ml-1">
-                                        · {pctLabel}
-                                      </span>
-                                    </>
-                                  )}
-                                </span>
-                              </div>
-
-                              <div className="mt-1 h-1.5 w-full rounded-full bg-neutral-200/70 dark:bg-white/[0.07] overflow-hidden">
-                                <motion.div
-                                  initial={{ width: 0 }}
-                                  animate={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
-                                  transition={WORTHFUL_SPRING}
-                                  className="h-full rounded-full"
-                                  style={{ backgroundColor: color }}
-                                />
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: color }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate max-w-[120px]">{sc.name}</span>
+                            <span className="font-mono-num tabular-nums opacity-70">
+                              {valueMode === 'pct'
+                                ? `${pct < 10 ? pct.toFixed(1).replace('.', ',') : Math.round(pct)}%`
+                                : formatCompactRp(sc.sum)}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Worthful Transaction Summary Header + List Below Graph */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                      Ringkasan Transaksi
-                      {subFilter ? ` · ${subFilter}` : ''}
-                    </span>
-                    <span className="text-[11px] font-semibold text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums">
-                      ({visibleDetailTx.length})
-                    </span>
-                  </div>
-                  <span
-                    className={`text-xs font-extrabold font-mono-num tabular-nums ${
-                      type === 1
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
-                    {type === 1 ? '+' : '−'}
-                    {formatRp(visibleDetailSum)}
-                  </span>
-                </div>
-
-                <div className="space-y-1.5 max-h-[240px] overflow-y-auto pr-1">
-                  {visibleDetailTx.map((tx) => {
-                    const { Icon, box } = getWorthfulCategoryMeta(tx.category, tx.type);
-                    const headline = tx.subcategory?.trim() || tx.note?.trim() || tx.category;
-                    return (
-                      <div
-                        key={tx.id}
-                        className="rounded-2xl bg-neutral-50/90 dark:bg-white/[0.03] hover:bg-neutral-100/90 dark:hover:bg-white/[0.06] px-3 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${box}`}
-                          >
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-neutral-950 dark:text-white truncate">
-                              {headline}
-                            </div>
-                            <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                              {formatDateLabel(tx.date)} · {tx.account}
-                              {tx.note && tx.note !== headline ? ` · ${tx.note}` : ''}
-                            </div>
-                          </div>
+              {/* Flat Hairline Transaction List */}
+              <div className="max-h-[196px] overflow-y-auto overflow-x-hidden divide-y divide-black/[0.04] dark:divide-white/[0.05] pr-0.5">
+                {visibleDetailTx.map((tx) => {
+                  const headline = tx.subcategory?.trim() || tx.note?.trim() || tx.category;
+                  const canEdit = Boolean(onEditTransaction);
+                  return (
+                    <button
+                      key={tx.id}
+                      type="button"
+                      disabled={!canEdit}
+                      onClick={() => onEditTransaction?.(tx)}
+                      className={`group w-full py-2 px-1.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors ${
+                        canEdit
+                          ? 'cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/[0.03]'
+                          : 'cursor-default'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                          {headline}
                         </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span
-                            className={`text-xs font-extrabold font-mono-num tabular-nums ${
-                              tx.type === 1
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-rose-600 dark:text-rose-400'
-                            }`}
-                          >
-                            {tx.type === 1 ? '+' : '−'}
-                            {formatRp(tx.amount)}
-                          </span>
-                          {onEditTransaction && (
-                            <button
-                              type="button"
-                              onClick={() => onEditTransaction(tx)}
-                              aria-label="Edit transaksi"
-                              className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-950 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                        <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                          {formatDateLabel(tx.date)} · {tx.account}
+                          {tx.note && tx.note !== headline ? ` · ${tx.note}` : ''}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`text-xs font-bold font-mono-num tabular-nums ${
+                            tx.type === 1
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {tx.type === 1 ? '+' : '−'}
+                          {formatRp(tx.amount)}
+                        </span>
+                        {canEdit && (
+                          <Pencil className="hidden sm:block w-3 h-3 text-neutral-300 dark:text-neutral-600 group-hover:text-neutral-600 dark:group-hover:text-neutral-300 transition-colors" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </motion.div>
           ) : (
             <motion.div
               key="donut-overview"
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.18 }}
-              className="flex flex-col sm:flex-row items-center gap-6"
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16 }}
+              className="flex flex-row items-center gap-3.5 sm:gap-5"
             >
-              <div className="relative w-44 h-44 shrink-0">
+              <div className="relative w-24 h-24 sm:w-36 sm:h-36 shrink-0">
                 <svg
                   viewBox="0 0 120 120"
                   className="w-full h-full select-none"
@@ -1342,7 +1210,7 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                     r={42}
                     fill="none"
                     className="stroke-neutral-100 dark:stroke-white/[0.06]"
-                    strokeWidth={16}
+                    strokeWidth={15}
                   />
                   {entries.map(([label, value], i) => {
                     const len = (value / total) * C;
@@ -1361,11 +1229,11 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                         r={42}
                         fill="none"
                         stroke={color}
-                        strokeWidth={isHover ? 20 : 16}
-                        strokeOpacity={dimmed ? 0.3 : 1}
+                        strokeWidth={isHover ? 19 : 15}
+                        strokeOpacity={dimmed ? 0.28 : 1}
                         initial={{ strokeDasharray: `0 ${C}` }}
                         animate={{ strokeDasharray: `${dash} ${C - dash}` }}
-                        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                         strokeDashoffset={strokeOffset}
                         transform="rotate(-90 60 60)"
                         className="cursor-pointer transition-[stroke-width,stroke-opacity] duration-150"
@@ -1380,18 +1248,20 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                     x={60}
                     y={54}
                     textAnchor="middle"
-                    fontSize={7.8}
+                    fontSize={8.5}
                     className="fill-neutral-400 dark:fill-neutral-500"
                   >
                     {hoveredEntry
-                      ? hoveredEntry[0].slice(0, 14)
-                      : effectiveAccount || 'Total'}
+                      ? hoveredEntry[0].slice(0, 12)
+                      : effectiveAccount
+                        ? effectiveAccount.slice(0, 12)
+                        : 'Total'}
                   </text>
                   <text
                     x={60}
-                    y={68}
+                    y={69}
                     textAnchor="middle"
-                    fontSize={11}
+                    fontSize={11.5}
                     fontWeight={700}
                     className="fill-neutral-950 dark:fill-white font-mono-num"
                   >
@@ -1400,17 +1270,17 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                 </svg>
 
                 {hoveredEntry && (
-                  <div className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl px-3 py-2 shadow-2xl">
-                    <div className="flex items-center gap-2 text-xs">
+                  <div className="hidden sm:block pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl px-3 py-1.5 shadow-xl">
+                    <div className="flex items-center gap-1.5 text-[11px]">
                       <span
-                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                        className="w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: hoveredColor }}
                       />
                       <span className="font-bold text-neutral-950 dark:text-white">
                         {hoveredEntry[0]}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-2 text-xs font-mono-num tabular-nums">
+                    <div className="mt-0.5 flex items-baseline gap-1.5 text-[11px] font-mono-num tabular-nums">
                       <span className="font-semibold text-neutral-900 dark:text-neutral-100">
                         {formatRp(hoveredEntry[1])}
                       </span>
@@ -1422,94 +1292,53 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
                 )}
               </div>
 
-              <div className="flex-1 w-full space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+              <div className="flex-1 min-w-0 divide-y divide-black/[0.04] dark:divide-white/[0.05] max-h-[210px] overflow-y-auto overflow-x-hidden pr-0.5">
                 {entries.map(([label, value], i) => {
                   const pct = (value / total) * 100;
-                  const pctLabel = `${pct.toFixed(1).replace('.', ',')}%`;
+                  const pctLabel =
+                    pct > 0 && pct < 10
+                      ? `${pct.toFixed(1).replace('.', ',')}%`
+                      : `${Math.round(pct)}%`;
                   const color = CHART_PALETTE[i % CHART_PALETTE.length];
-                  const canDrill = label !== 'Lainnya';
                   const txCount = countByLabel[label] || 0;
-                  const { Icon, box } = getWorthfulCategoryMeta(label, type);
 
                   return (
                     <button
                       key={label}
                       type="button"
-                      disabled={!canDrill}
                       onMouseEnter={() => setHoveredIdx(i)}
                       onMouseLeave={() => setHoveredIdx(null)}
                       onClick={() => handleRowOrSliceClick(label, color)}
-                      className={`w-full text-left py-2 px-2.5 rounded-2xl transition-colors ${
-                        canDrill ? 'cursor-pointer' : 'cursor-default'
-                      } ${
+                      className={`w-full text-left py-1.5 sm:py-2 px-1.5 rounded-xl flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         hoveredIdx === i
-                          ? 'bg-neutral-100/95 dark:bg-white/[0.08]'
-                          : 'hover:bg-neutral-50 dark:hover:bg-white/[0.04]'
+                          ? 'bg-neutral-100/90 dark:bg-white/[0.07]'
+                          : 'hover:bg-neutral-50 dark:hover:bg-white/[0.035]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2.5">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {mode === 'cat' && canDrill ? (
-                            <div
-                              className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${box}`}
-                            >
-                              <Icon className="w-3.5 h-3.5" />
-                            </div>
-                          ) : (
-                            <span
-                              className="w-2.5 h-2.5 rounded-xs shrink-0"
-                              style={{ backgroundColor: color }}
-                              aria-hidden="true"
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <div className="text-xs sm:text-[13px] font-bold text-neutral-900 dark:text-neutral-100 truncate">
-                              {label}
-                            </div>
-                            {txCount > 0 && (
-                              <div className="text-[10px] text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums">
-                                {txCount} transaksi
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-xs font-mono-num tabular-nums whitespace-nowrap text-right">
-                            {valueMode === 'pct' ? (
-                              <>
-                                <strong className="font-bold text-neutral-950 dark:text-white">
-                                  {pctLabel}
-                                </strong>
-                                <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
-                                  · {formatCompactRp(value)}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <strong className="font-bold text-neutral-950 dark:text-white">
-                                  {formatRp(value)}
-                                </strong>
-                                <span className="text-neutral-400 dark:text-neutral-500 ml-1.5">
-                                  · {pctLabel}
-                                </span>
-                              </>
-                            )}
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: color }}
+                          aria-hidden="true"
+                        />
+                        <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+                          {label}
+                        </span>
+                        {txCount > 0 && (
+                          <span className="hidden sm:inline text-[11px] text-neutral-400 dark:text-neutral-500 font-mono-num tabular-nums shrink-0">
+                            · {txCount}
                           </span>
-                          {canDrill && (
-                            <ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
-                          )}
-                        </div>
+                        )}
                       </div>
 
-                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-neutral-100 dark:bg-white/[0.06] overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.max(2, Math.min(100, pct))}%` }}
-                          transition={WORTHFUL_SPRING}
-                          className="h-full rounded-full"
-                          style={{ backgroundColor: color }}
-                        />
+                      <div className="flex items-center gap-1 shrink-0 font-mono-num tabular-nums text-xs">
+                        <strong className="font-bold text-neutral-950 dark:text-white">
+                          {valueMode === 'pct' ? pctLabel : formatCompactRp(value)}
+                        </strong>
+                        <span className="hidden sm:inline text-[11px] text-neutral-400 dark:text-neutral-500">
+                          · {valueMode === 'pct' ? formatCompactRp(value) : pctLabel}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-neutral-300 dark:text-neutral-600 shrink-0" />
                       </div>
                     </button>
                   );
@@ -1518,12 +1347,6 @@ export const BreakdownDonutCard: React.FC<BreakdownDonutCardProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
-      )}
-
-      {total > 0 && !selectedGroup && (
-        <p className="mt-3 text-[11px] text-neutral-400 dark:text-neutral-500">
-          Klik grafik atau baris kategori untuk melihat grafik subkategori dan ringkasan transaksi.
-        </p>
       )}
     </motion.section>
   );
@@ -1543,7 +1366,6 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   activeFilterLabel,
 }) => {
   const [flowType, setFlowType] = useState<0 | 1>(0);
-  const [sortBy, setSortBy] = useState<'top' | 'alpha'>('top');
   const [selectedCats, setSelectedCats] = useState<string[] | null>(null);
   const [hoverMonthIdx, setHoverMonthIdx] = useState<number | null>(null);
 
@@ -1562,11 +1384,11 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
     }
 
     const sortedCats = Object.keys(totals)
-      .sort((a, b) => (sortBy === 'alpha' ? a.localeCompare(b) : totals[b] - totals[a]))
-      .slice(0, 10);
+      .sort((a, b) => totals[b] - totals[a])
+      .slice(0, 8);
 
     return { months: ms, topCategories: sortedCats, seriesMap: map };
-  }, [allCashflowRows, flowType, sortBy]);
+  }, [allCashflowRows, flowType]);
 
   const activeCats = useMemo(() => {
     if (selectedCats !== null) {
@@ -1586,11 +1408,11 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
   };
 
   const W = 440;
-  const H = 224;
-  const L = 52;
-  const R = 16;
-  const T = 14;
-  const B = 24;
+  const H = 192;
+  const L = 46;
+  const R = 12;
+  const T = 10;
+  const B = 22;
 
   let maxVal = 1;
   activeCats.forEach((cat) => {
@@ -1625,274 +1447,262 @@ export const MonthlyTrendChart: React.FC<MonthlyTrendChartProps> = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={WORTHFUL_SPRING}
-      className="bento-card p-5 sm:p-6 flex flex-col"
+      className="bento-card rounded-[24px]! sm:rounded-[28px]! p-4 sm:p-5 flex flex-col"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
-        <div>
-          <h2 className="text-base font-bold text-neutral-950 dark:text-white">
-            Tren Bulanan per Kategori
-            {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
-          </h2>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-            Arahkan kursor ke bulan untuk membandingkan nilai antar kategori.
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-black/[0.05] dark:border-white/[0.06]">
+        <h2 className="text-[15px] sm:text-base font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
+          Tren Bulanan
+          {activeFilterLabel ? ` · ${activeFilterLabel}` : ''}
+        </h2>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
-            {(
-              [
-                [0, 'Keluar'],
-                [1, 'Masuk'],
-              ] as const
-            ).map(([t, lbl]) => {
-              const act = flowType === t;
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    setFlowType(t);
-                    setSelectedCats(null);
-                    setHoverMonthIdx(null);
-                  }}
-                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    act
-                      ? 'text-neutral-950 dark:text-white'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                  }`}
-                >
-                  {act && (
-                    <motion.span
-                      layoutId="worthful-trend-type-pill"
-                      transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{lbl}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <select
-            aria-label="Urutkan kategori"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'top' | 'alpha')}
-            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-2.5 py-1 text-xs font-medium text-neutral-800 dark:text-neutral-100"
-          >
-            <option value="top">Terbesar</option>
-            <option value="alpha">A–Z</option>
-          </select>
+        <div className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
+          {(
+            [
+              [0, 'Keluar'],
+              [1, 'Masuk'],
+            ] as const
+          ).map(([t, lbl]) => {
+            const act = flowType === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => {
+                  setFlowType(t);
+                  setSelectedCats(null);
+                  setHoverMonthIdx(null);
+                }}
+                className={`relative px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  act
+                    ? 'text-neutral-950 dark:text-white'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {act && (
+                  <motion.span
+                    layoutId="worthful-trend-type-pill"
+                    transition={WORTHFUL_SPRING}
+                    className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{lbl}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {topCategories.length === 0 || months.length === 0 ? (
-        <div className="flex-1 min-h-[180px] flex items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
-          Belum ada data tren untuk filter ini.
+        <div className="flex-1 min-h-[120px] flex items-center justify-center text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
+          Belum ada data tren.
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-1.5 mb-3">
-            {topCategories.map((cat) => {
+          {/* Single swipeable color-coded legend & filter strip */}
+          <div className="flex items-center gap-1.5 mb-2.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pb-0.5">
+            {topCategories.map((cat, idx) => {
               const isSelected = activeCats.includes(cat);
+              const color = CHART_PALETTE[idx % CHART_PALETTE.length];
               return (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => toggleCategory(cat)}
                   aria-pressed={isSelected}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isSelected
-                      ? 'bg-neutral-950 text-white border-neutral-950 dark:bg-white dark:text-neutral-950 dark:border-white'
-                      : 'bg-neutral-100/80 dark:bg-white/[0.05] text-neutral-600 dark:text-neutral-300 border-black/[0.05] dark:border-white/[0.08] hover:border-neutral-400'
+                      ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                      : 'bg-neutral-100/80 dark:bg-white/[0.05] text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
                   }`}
                 >
-                  {cat}
-                </button>
-              );
-            })}
-            {topCategories.length > 1 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedCats(activeCats.length === topCategories.length ? [] : [...topCategories])
-                }
-                className="px-2 py-1 text-[11px] font-bold text-neutral-900 dark:text-white hover:underline whitespace-nowrap shrink-0"
-              >
-                {activeCats.length === topCategories.length ? 'Kosongkan' : 'Pilih Semua'}
-              </button>
-            )}
-          </div>
-
-          <div className="relative w-full">
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="w-full h-auto block overflow-visible select-none"
-              role="img"
-              aria-label="Tren bulanan per kategori"
-            >
-              {[0, 1, 2, 3].map((i) => {
-                const yy = T + (1 - i / 3) * (H - T - B);
-                return (
-                  <g key={i}>
-                    <line
-                      x1={L}
-                      x2={W - R}
-                      y1={yy}
-                      y2={yy}
-                      className="stroke-neutral-200/80 dark:stroke-white/[0.07]"
-                      strokeDasharray={i > 0 ? '2 3' : undefined}
-                    />
-                    <text
-                      x={L - 6}
-                      y={yy + 4}
-                      textAnchor="end"
-                      fontSize={10}
-                      className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
-                    >
-                      {formatCompactRp((maxVal * i) / 3)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {months.map((m, i) => (
-                <text
-                  key={m}
-                  x={X(i)}
-                  y={H - 6}
-                  textAnchor="middle"
-                  fontSize={10}
-                  className={
-                    hoverMonthIdx === i
-                      ? 'fill-neutral-950 dark:fill-white font-bold'
-                      : 'fill-neutral-500 dark:fill-neutral-400'
-                  }
-                >
-                  {MONTH_NAMES[parseInt(m.slice(5, 7), 10) - 1]}
-                </text>
-              ))}
-
-              {hoverMonthIdx !== null && (
-                <line
-                  x1={X(hoverMonthIdx)}
-                  x2={X(hoverMonthIdx)}
-                  y1={T}
-                  y2={H - B}
-                  className="stroke-neutral-400/70 dark:stroke-white/30"
-                  strokeDasharray="3 3"
-                  strokeWidth={1.25}
-                />
-              )}
-
-              {activeCats.map((cat) => {
-                const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
-                const pts = months.map((m, i) => ({
-                  x: X(i),
-                  y: Y(seriesMap[cat]?.[m] || 0),
-                }));
-                const smoothPath = buildSmoothLinePath(pts);
-
-                return (
-                  <g key={cat}>
-                    <motion.path
-                      initial={{ pathLength: 0 }}
-                      animate={{ pathLength: 1 }}
-                      transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-                      d={smoothPath}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={2.2}
-                      strokeLinecap="round"
-                    />
-                    {months.map((m, i) => {
-                      const v = seriesMap[cat]?.[m] || 0;
-                      const isHovered = hoverMonthIdx === i;
-                      return (
-                        <g key={m}>
-                          {isHovered && (
-                            <circle cx={X(i)} cy={Y(v)} r={7.5} fill={color} fillOpacity={0.2} />
-                          )}
-                          <circle
-                            cx={X(i)}
-                            cy={Y(v)}
-                            r={isHovered ? 4.2 : 2.8}
-                            fill={color}
-                            className="stroke-white dark:stroke-[#121215]"
-                            strokeWidth={isHovered ? 1.8 : 1}
-                          />
-                        </g>
-                      );
-                    })}
-                  </g>
-                );
-              })}
-
-              <rect
-                x={L}
-                y={T}
-                width={Math.max(1, W - L - R)}
-                height={Math.max(1, H - T - B)}
-                fill="transparent"
-                className="cursor-crosshair"
-                onPointerMove={handlePointerMove}
-                onPointerLeave={() => setHoverMonthIdx(null)}
-              />
-            </svg>
-
-            {hoveredMonth && activeCats.length > 0 && (
-              <div
-                className="pointer-events-none absolute top-2 z-20 w-52 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-3 shadow-2xl transition-all duration-75"
-                style={{
-                  left: hoverXPct > 58 ? undefined : `calc(${Math.min(68, Math.max(8, hoverXPct))}% + 10px)`,
-                  right: hoverXPct > 58 ? `calc(${Math.min(68, Math.max(8, 100 - hoverXPct))}% + 10px)` : undefined,
-                }}
-              >
-                <div className="pb-1.5 mb-1.5 border-b border-black/[0.06] dark:border-white/[0.08] text-xs font-bold text-neutral-950 dark:text-white">
-                  {formatMonthLabel(hoveredMonth)}
-                </div>
-                <div className="space-y-1.5 text-xs">
-                  {[...activeCats]
-                    .sort((a, b) => (seriesMap[b]?.[hoveredMonth] || 0) - (seriesMap[a]?.[hoveredMonth] || 0))
-                    .map((cat) => {
-                      const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
-                      const val = seriesMap[cat]?.[hoveredMonth] || 0;
-                      return (
-                        <div key={cat} className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 truncate">
-                            <span
-                              className="w-2 h-2 rounded-xs shrink-0"
-                              style={{ backgroundColor: color }}
-                            />
-                            <span className="truncate">{cat}</span>
-                          </span>
-                          <span className="font-mono-num tabular-nums font-semibold text-neutral-950 dark:text-white shrink-0">
-                            {formatCompactRp(val)}
-                          </span>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-2.5 flex flex-wrap gap-4 text-xs text-neutral-600 dark:text-neutral-400">
-            {activeCats.map((cat) => {
-              const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
-              return (
-                <span key={cat} className="inline-flex items-center gap-1.5">
                   <span
-                    className="w-2.5 h-2.5 rounded-xs inline-block"
+                    className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'opacity-100' : 'opacity-45'}`}
                     style={{ backgroundColor: color }}
                     aria-hidden="true"
                   />
                   {cat}
-                </span>
+                </button>
               );
             })}
+            {topCategories.length > 3 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedCats(activeCats.length === topCategories.length ? null : [...topCategories])
+                }
+                className="px-2 py-1 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {activeCats.length === topCategories.length ? 'Top 3' : 'Semua'}
+              </button>
+            )}
           </div>
+
+          {activeCats.length === 0 ? (
+            <div className="flex-1 min-h-[140px] flex flex-col items-center justify-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
+              <span>Pilih minimal satu kategori di atas.</span>
+              <button
+                type="button"
+                onClick={() => setSelectedCats(null)}
+                className="px-3 py-1 rounded-full bg-neutral-100 dark:bg-white/[0.07] font-semibold text-neutral-800 dark:text-neutral-100 hover:bg-neutral-200/80 dark:hover:bg-white/[0.12] transition-colors cursor-pointer"
+              >
+                Tampilkan Top 3
+              </button>
+            </div>
+          ) : (
+            <div className="relative w-full">
+              <svg
+                viewBox={`0 0 ${W} ${H}`}
+                className="w-full h-auto block overflow-visible select-none"
+                role="img"
+                aria-label="Tren bulanan per kategori"
+              >
+                {[0, 1, 2, 3].map((i) => {
+                  const yy = T + (1 - i / 3) * (H - T - B);
+                  return (
+                    <g key={i}>
+                      <line
+                        x1={L}
+                        x2={W - R}
+                        y1={yy}
+                        y2={yy}
+                        className="stroke-neutral-200/75 dark:stroke-white/[0.06]"
+                        strokeDasharray={i > 0 ? '2 3' : undefined}
+                      />
+                      <text
+                        x={L - 6}
+                        y={yy + 3.5}
+                        textAnchor="end"
+                        fontSize={9.5}
+                        className="fill-neutral-400 dark:fill-neutral-500 font-mono-num"
+                      >
+                        {formatCompactRp((maxVal * i) / 3)}
+                      </text>
+                    </g>
+                  );
+                })}
+
+                {months.map((m, i) => (
+                  <text
+                    key={m}
+                    x={X(i)}
+                    y={H - 5}
+                    textAnchor="middle"
+                    fontSize={9.5}
+                    className={
+                      hoverMonthIdx === i
+                        ? 'fill-neutral-950 dark:fill-white font-bold'
+                        : 'fill-neutral-400 dark:fill-neutral-500'
+                    }
+                  >
+                    {MONTH_NAMES[parseInt(m.slice(5, 7), 10) - 1]}
+                  </text>
+                ))}
+
+                {hoverMonthIdx !== null && (
+                  <line
+                    x1={X(hoverMonthIdx)}
+                    x2={X(hoverMonthIdx)}
+                    y1={T}
+                    y2={H - B}
+                    className="stroke-neutral-400/60 dark:stroke-white/25"
+                    strokeDasharray="3 3"
+                    strokeWidth={1.1}
+                  />
+                )}
+
+                {activeCats.map((cat) => {
+                  const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
+                  const pts = months.map((m, i) => ({
+                    x: X(i),
+                    y: Y(seriesMap[cat]?.[m] || 0),
+                  }));
+                  const smoothPath = buildSmoothLinePath(pts);
+
+                  return (
+                    <g key={cat}>
+                      <motion.path
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                        d={smoothPath}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth={2.2}
+                        strokeLinecap="round"
+                      />
+                      {months.map((m, i) => {
+                        const v = seriesMap[cat]?.[m] || 0;
+                        const isHovered = hoverMonthIdx === i;
+                        return (
+                          <g key={m}>
+                            {isHovered && (
+                              <circle cx={X(i)} cy={Y(v)} r={7} fill={color} fillOpacity={0.2} />
+                            )}
+                            <circle
+                              cx={X(i)}
+                              cy={Y(v)}
+                              r={isHovered ? 4 : 2.5}
+                              fill={color}
+                              className="stroke-white dark:stroke-[#121215]"
+                              strokeWidth={isHovered ? 1.6 : 1}
+                            />
+                          </g>
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+
+                <rect
+                  x={L}
+                  y={T}
+                  width={Math.max(1, W - L - R)}
+                  height={Math.max(1, H - T - B)}
+                  fill="transparent"
+                  className="cursor-crosshair"
+                  onPointerDown={handlePointerMove}
+                  onPointerMove={handlePointerMove}
+                  onPointerLeave={() => setHoverMonthIdx(null)}
+                />
+              </svg>
+
+              {hoveredMonth && (
+                <div
+                  className="pointer-events-none absolute top-1.5 z-20 w-44 rounded-2xl border border-black/[0.08] dark:border-white/[0.12] bg-white/95 dark:bg-[#18181D]/95 backdrop-blur-xl p-2.5 shadow-xl transition-all duration-75"
+                  style={{
+                    left: hoverXPct > 58 ? undefined : `calc(${Math.min(68, Math.max(8, hoverXPct))}% + 8px)`,
+                    right: hoverXPct > 58 ? `calc(${Math.min(68, Math.max(8, 100 - hoverXPct))}% + 8px)` : undefined,
+                  }}
+                >
+                  <div className="pb-1 mb-1 border-b border-black/[0.06] dark:border-white/[0.08] text-[11px] font-bold text-neutral-950 dark:text-white">
+                    {formatMonthLabel(hoveredMonth)}
+                  </div>
+                  <div className="space-y-1 text-[11px]">
+                    {[...activeCats]
+                      .sort((a, b) => (seriesMap[b]?.[hoveredMonth] || 0) - (seriesMap[a]?.[hoveredMonth] || 0))
+                      .map((cat) => {
+                        const color = CHART_PALETTE[topCategories.indexOf(cat) % CHART_PALETTE.length];
+                        const val = seriesMap[cat]?.[hoveredMonth] || 0;
+                        return (
+                          <div key={cat} className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-neutral-600 dark:text-neutral-300 truncate">
+                              <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: color }}
+                              />
+                              <span className="truncate">{cat}</span>
+                            </span>
+                            <span className="font-mono-num tabular-nums font-semibold text-neutral-950 dark:text-white shrink-0">
+                              {formatCompactRp(val)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </motion.section>

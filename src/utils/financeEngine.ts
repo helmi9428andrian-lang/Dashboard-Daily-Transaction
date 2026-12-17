@@ -86,7 +86,7 @@ export function resolvePresetRange(preset: PeriodPreset, allTransactions: Transa
     const dates = allTransactions.map((r) => r.date).sort();
     return { from: dates[0] || `${y}-01-01`, to: dates[dates.length - 1] || t };
   }
-  return { from: `${y}-01-01`, to: t };
+  return { from: `${t.slice(0, 8)}01`, to: t };
 }
 
 export function computeCompareRange(period: PeriodRange, mode: CompareMode): PeriodRange | null {

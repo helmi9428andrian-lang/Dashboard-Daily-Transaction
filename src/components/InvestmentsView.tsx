@@ -336,12 +336,11 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm border-collapse min-w-[760px]">
+            <table className="w-full text-sm border-collapse min-w-[640px]">
               <thead>
                 <tr className="border-b border-black/[0.08] dark:border-white/[0.08] text-xs font-semibold text-neutral-500 dark:text-neutral-400">
                   <th className="py-2.5 px-2 text-left">Instrumen</th>
                   <th className="py-2.5 px-2 text-right">Saldo / Unit</th>
-                  <th className="py-2.5 px-2 text-right">Rata-rata Beli</th>
                   <th className="py-2.5 px-2 text-right">Modal (Rp)</th>
                   <th className="py-2.5 px-2 text-right">Harga / Kurs Terkini</th>
                   <th className="py-2.5 px-2 text-right">Nilai Pasar</th>
@@ -387,16 +386,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                             {unitDisplay.secondary}
                           </div>
                         )}
-                      </td>
-                      <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-neutral-700 dark:text-neutral-300">
-                        <div>{formatRp(x.avgPrice)}</div>
-                        <div className="text-xs text-neutral-400 dark:text-neutral-500">
-                          {isValas && currMeta
-                            ? `/ 1 ${currMeta.code}`
-                            : isSaham
-                              ? '/ lbr'
-                              : '/ unit'}
-                        </div>
                       </td>
                       <td className="py-2.5 px-2 text-right font-mono-num tabular-nums text-neutral-700 dark:text-neutral-300">
                         {formatRp(x.costBasis)}

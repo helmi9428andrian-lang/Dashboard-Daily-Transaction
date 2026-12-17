@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AccountTemplateItem, BillFrequency, EBill } from '../types/finance';
+import { advanceBillDueDateISO } from '../utils/ebill';
 import { formatDateLabel, formatRp, todayISO } from '../utils/format';
 import {
   AnimatedNumber,
@@ -634,7 +635,15 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                         Jadwalkan jatuh tempo siklus berikutnya
                       </span>
                       <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        Tanggal jatuh tempo otomatis dimajukan ({FREQUENCY_LABEL[payingBill.frequency]}).
+                        Berikutnya:{' '}
+                        {formatDateLabel(
+                          advanceBillDueDateISO(
+                            payingBill.dueDate,
+                            payingBill.frequency,
+                            payingBill.anchorDay
+                          )
+                        )}{' '}
+                        ({FREQUENCY_LABEL[payingBill.frequency]}).
                       </span>
                     </div>
                   </label>
