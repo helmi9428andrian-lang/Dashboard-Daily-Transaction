@@ -17,22 +17,23 @@ import {
 
 export const WORTHFUL_SPRING = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 32,
-  mass: 0.9,
+  stiffness: 300,
+  damping: 28,
+  mass: 0.85,
 };
 
 export const WORTHFUL_CARD_SPRING = {
   type: 'spring' as const,
-  stiffness: 320,
-  damping: 26,
+  stiffness: 260,
+  damping: 24,
+  mass: 0.9,
 };
 
 export const WORTHFUL_SHEET_SPRING = {
   type: 'spring' as const,
-  stiffness: 400,
-  damping: 34,
-  mass: 0.92,
+  stiffness: 310,
+  damping: 30,
+  mass: 0.9,
 };
 
 interface AnimatedNumberProps {

@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
   Maximize2,
+  Pencil,
+  Plus,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -14,6 +16,11 @@ import {
   type NetWorthSummary,
 } from '../utils/financeEngine';
 import { formatCompactRp, formatRp } from '../utils/format';
+import {
+  ContactlessGlyph,
+  EmvChipSvg,
+  LuxuryCardSurfaceOverlay,
+} from './WalletCardModal';
 import {
   AnimatedNumber,
   WORTHFUL_CARD_SPRING,
@@ -27,6 +34,8 @@ interface NetWorthHeroProps {
   activeAccountFilter?: string;
   onNavigateAccounts: () => void;
   onSelectWallet?: (accountName: string) => void;
+  onAddWallet: () => void;
+  onEditWallet?: (accountName: string) => void;
 }
 
 type CurveMetric = 'total' | 'cash' | 'invest';
@@ -37,6 +46,8 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
   activeAccountFilter = '',
   onNavigateAccounts,
   onSelectWallet,
+  onAddWallet,
+  onEditWallet,
 }) => {
   const [metric, setMetric] = useState<CurveMetric>('total');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -55,12 +66,16 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
     () =>
       [...accounts]
         .filter((a) => !a.isInvestment)
-        .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
-        .slice(0, 4),
+        .sort((a, b) => {
+          const customDiff = (b.isCustomCard ? 1 : 0) - (a.isCustomCard ? 1 : 0);
+          if (customDiff !== 0) return customDiff;
+          return Math.abs(b.net) - Math.abs(a.net) || b.txCount - a.txCount;
+        })
+        .slice(0, 5),
     [accounts]
   );
 
-  const displayedWallets = topWallets.length > 0 ? topWallets : accounts.slice(0, 4);
+  const displayedWallets = topWallets.length > 0 ? topWallets : accounts.slice(0, 5);
 
   const points = netWorth.points;
   const W = 680;
@@ -205,7 +220,7 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
 
               <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                 <div
-                  className="inline-flex rounded-xl bg-black/[0.06] dark:bg-white/[0.08] p-1"
+                  className="inline-flex rounded-full bg-black/[0.06] dark:bg-white/[0.08] p-1"
                   role="tablist"
                   aria-label="Pilih metrik grafik kekayaan bersih"
                 >
@@ -224,7 +239,7 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setMetric(k)}
-                        className={`relative px-2.5 py-1 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        className={`relative px-3 py-1 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'text-neutral-950 dark:text-white'
                             : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
@@ -234,7 +249,7 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
                           <motion.span
                             layoutId="worthful-nw-metric-pill"
                             transition={WORTHFUL_SPRING}
-                            className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                            className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
                           />
                         )}
                         <span className="relative z-10">{lbl}</span>
@@ -249,7 +264,7 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
                     onClick={() => setExpandedInsightOpen(true)}
                     aria-label="Perluas wawasan Net Worth"
                     title="Lihat rincian lengkap"
-                    className="p-2 rounded-xl bg-white/75 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.15] transition-colors shrink-0"
+                    className="p-2 rounded-full bg-white/75 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.15] transition-colors shrink-0 cursor-pointer"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
                   </button>
@@ -493,52 +508,89 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
           </div>
         </motion.div>
 
-        {/* Right 5 cols: Interactive Apple-Wallet Card Stack Deck */}
+        {/* Right 5 cols: Luxury Private-Banking Interactive Wallet Card Stack */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ ...WORTHFUL_SPRING, delay: 0.05 }}
           className="lg:col-span-5 bento-card p-5 sm:p-6 flex flex-col justify-between overflow-hidden"
         >
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-neutral-100 dark:bg-white/[0.08] text-neutral-800 dark:text-neutral-200 flex items-center justify-center">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-neutral-950 dark:bg-amber-200/15 text-amber-200 dark:text-amber-300 flex items-center justify-center shrink-0 shadow-xs">
                 <Wallet className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-neutral-950 dark:text-white">
+              <div className="min-w-0">
+                <h3 className="text-sm font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
                   Dompet &amp; Kartu
                 </h3>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                   Pilih kartu untuk menonjolkan &amp; menyaring
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onNavigateAccounts}
-              className="inline-flex items-center gap-1 text-xs font-bold text-neutral-900 dark:text-white hover:underline whitespace-nowrap shrink-0"
-            >
-              <span>Semua ({accounts.length})</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                transition={WORTHFUL_SPRING}
+                onClick={onAddWallet}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-amber-100 dark:hover:bg-white text-white dark:text-neutral-950 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah</span>
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={onNavigateAccounts}
+                className="inline-flex items-center gap-1 text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Semua ({accounts.length})</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {displayedWallets.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-center rounded-2xl bg-neutral-50 dark:bg-white/[0.03] p-6">
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                Belum ada mutasi akun pada periode ini.
+            <div className="flex-1 flex flex-col items-center justify-center text-center rounded-[26px] border border-dashed border-black/[0.1] dark:border-amber-200/20 bg-gradient-to-br from-neutral-50 to-neutral-100/60 dark:from-[#17171B] dark:to-[#111114] p-6">
+              <div className="w-11 h-11 rounded-full bg-neutral-950 dark:bg-amber-200/15 text-amber-200 dark:text-amber-300 flex items-center justify-center mb-3 shadow-sm">
+                <Plus className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-extrabold text-neutral-950 dark:text-white">
+                Koleksi Kartu Dompet Kosong
               </p>
+              <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400 max-w-[230px]">
+                Tambahkan rekening bank, e-wallet, atau kas tunai dengan tampilan kartu metalik pribadi.
+              </p>
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+                transition={WORTHFUL_SPRING}
+                onClick={onAddWallet}
+                className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-amber-100 dark:hover:bg-white text-white dark:text-neutral-950 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Kartu Dompet</span>
+              </motion.button>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col justify-center py-1">
+            <div className="flex-1 flex flex-col justify-between gap-3 py-1">
               <div className="relative flex flex-col">
                 {displayedWallets.map((acc, idx) => {
-                  const theme = getBankCardVisualTheme(acc.account, acc.isInvestment);
+                  const theme = getBankCardVisualTheme(
+                    acc.account,
+                    acc.isInvestment,
+                    acc.cardFinish,
+                    acc.last4,
+                    acc.templateGroup
+                  );
+                  const isLight = Boolean(theme.isLight);
                   const isFocused = selectedStackIdx === idx;
                   const isFiltered = activeAccountFilter === acc.account;
-                  // Cards below the selected focused card push down cleanly so user can inspect full surface
                   const offsetY =
                     idx === 0
                       ? 0
@@ -547,13 +599,21 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
                         : 14;
 
                   return (
-                    <motion.button
+                    <motion.div
                       key={acc.account}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       layout
                       onClick={() => {
                         setSelectedStackIdx(idx);
                         if (onSelectWallet) onSelectWallet(acc.account);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedStackIdx(idx);
+                          if (onSelectWallet) onSelectWallet(acc.account);
+                        }
                       }}
                       whileHover={{ y: -6, scale: 1.015 }}
                       whileTap={{ scale: 0.985 }}
@@ -563,50 +623,116 @@ export const NetWorthHero: React.FC<NetWorthHeroProps> = ({
                       }}
                       transition={WORTHFUL_CARD_SPRING}
                       style={{ zIndex: isFocused ? 30 : 10 + idx }}
-                      className={`relative w-full rounded-2xl bg-gradient-to-r ${theme.gradient} p-4 text-left text-white shadow-lg cursor-pointer ${
+                      className={`group relative w-full overflow-hidden rounded-[26px] bg-gradient-to-br ${theme.gradient} p-4 text-left ${
+                        isLight ? 'text-neutral-950' : 'text-white'
+                      } shadow-[0_14px_30px_-10px_rgba(0,0,0,0.34)] cursor-pointer luxury-card-sheen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
                         idx > 0 ? '-mt-7' : ''
                       } ${
                         isFiltered
-                          ? 'ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-[#121215]'
+                          ? 'ring-2 ring-neutral-950 dark:ring-amber-200 ring-offset-2 ring-offset-white dark:ring-offset-[#121215]'
                           : ''
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-3">
+                      <LuxuryCardSurfaceOverlay
+                        accentLine={theme.accentLine}
+                        pattern={theme.pattern}
+                        isLight={isLight}
+                      />
+
+                      <div className="relative z-10 flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span
-                              aria-hidden="true"
-                              className={`inline-block w-5 h-3.5 rounded-[3px] border ${
-                                theme.chipTone === 'gold'
-                                  ? 'bg-amber-200/85 border-amber-100/60'
-                                  : 'bg-neutral-200/85 border-white/50'
-                              }`}
-                            />
-                            <span className="text-[11px] font-extrabold tracking-wider opacity-95">
-                              {theme.brandLabel}
-                            </span>
-                            <span className="text-[11px] font-mono-num opacity-70">
-                              •••• {theme.maskedDigits}
-                            </span>
+                            <EmvChipSvg tone={theme.chipTone} compact />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`text-[11px] font-extrabold tracking-[0.12em] truncate ${
+                                    isLight ? 'text-neutral-950' : 'text-white/95'
+                                  }`}
+                                >
+                                  {theme.brandLabel}
+                                </span>
+                                <span
+                                  className={`text-[9px] tracking-[0.16em] hidden sm:inline ${
+                                    isLight ? 'text-neutral-500' : 'text-amber-100/70'
+                                  }`}
+                                >
+                                  {theme.tierLabel}
+                                </span>
+                              </div>
+                              <div
+                                className={`text-[10px] font-mono-num tabular-nums tracking-wider ${
+                                  isLight ? 'text-neutral-500' : 'text-white/65'
+                                }`}
+                              >
+                                •••• {theme.maskedDigits}
+                              </div>
+                            </div>
                           </div>
-                          <div className="mt-1.5 text-sm font-bold text-white truncate">
+                          <div
+                            className={`mt-2 text-sm font-bold truncate ${
+                              isLight ? 'text-neutral-950' : 'text-white'
+                            }`}
+                          >
                             {acc.account}
                           </div>
                         </div>
 
-                        <div className="text-right shrink-0">
-                          <div className="text-base font-extrabold font-mono-num tabular-nums">
+                        <div className="text-right shrink-0 flex flex-col items-end">
+                          <div className="flex items-center gap-1.5 mb-1">
+                            {onEditWallet && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEditWallet(acc.account);
+                                }}
+                                aria-label={`Atur kartu ${acc.account}`}
+                                title="Atur tampilan & saldo awal kartu"
+                                className={`p-1.5 rounded-full opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer ${
+                                  isLight
+                                    ? 'bg-black/[0.06] hover:bg-black/[0.12] text-neutral-700 hover:text-neutral-950'
+                                    : 'bg-white/10 hover:bg-white/20 text-white/80 hover:text-white'
+                                }`}
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            )}
+                            <ContactlessGlyph
+                              className={`w-3.5 h-3.5 ${
+                                isLight ? 'text-neutral-500' : 'text-white/60'
+                              }`}
+                            />
+                          </div>
+                          <div className="text-base font-extrabold font-mono-num tabular-nums tracking-tight">
                             {formatRp(acc.net)}
                           </div>
-                          <div className="text-[11px] opacity-80 font-mono-num tabular-nums">
-                            {acc.txCount} transaksi
+                          <div
+                            className={`text-[11px] font-mono-num tabular-nums ${
+                              isLight ? 'text-neutral-600' : 'text-white/75'
+                            }`}
+                          >
+                            {acc.txCount > 0
+                              ? `${acc.txCount} transaksi`
+                              : acc.initialBalance > 0
+                                ? 'Saldo awal'
+                                : 'Siap dipakai'}
                           </div>
                         </div>
                       </div>
-                    </motion.button>
+                    </motion.div>
                   );
                 })}
               </div>
+
+              <button
+                type="button"
+                onClick={onAddWallet}
+                className="mt-1 w-full py-2.5 px-4 rounded-full border border-dashed border-black/[0.12] dark:border-white/[0.14] hover:border-neutral-950/30 dark:hover:border-amber-200/40 bg-neutral-50/70 dark:bg-white/[0.02] hover:bg-neutral-100/80 dark:hover:bg-white/[0.05] text-xs font-bold text-neutral-700 dark:text-neutral-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Tambah Dompet Baru ke Kartu</span>
+              </button>
             </div>
           )}
         </motion.div>

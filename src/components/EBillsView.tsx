@@ -325,7 +325,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
               <button
                 type="button"
                 onClick={() => void handleEnableBrowserReminder()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] bg-neutral-50 dark:bg-white/[0.05] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.09] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full border border-black/[0.06] dark:border-white/[0.09] bg-neutral-50 dark:bg-white/[0.05] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.09] transition-colors cursor-pointer"
               >
                 <Bell className="w-3.5 h-3.5 text-amber-500" />
                 <span>
@@ -337,7 +337,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
             <button
               type="button"
               onClick={onAddBill}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Tambah Tagihan</span>
@@ -347,7 +347,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
 
         {/* Search & Filter Controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05] overflow-x-auto max-w-full">
+          <div className="inline-flex p-1 rounded-full bg-neutral-100/90 dark:bg-white/[0.05] overflow-x-auto max-w-full">
             {(
               [
                 ['all', `Semua (${bills.length})`],
@@ -362,7 +362,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                   key={k}
                   type="button"
                   onClick={() => setFilter(k)}
-                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative px-3.5 py-1 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     act
                       ? 'text-neutral-950 dark:text-white'
                       : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
@@ -372,7 +372,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                     <motion.span
                       layoutId="worthful-ebill-filter-pill"
                       transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
+                      className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
                     />
                   )}
                   <span className="relative z-10">{lbl}</span>
@@ -381,14 +381,14 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
             })}
           </div>
 
-          <div className="relative w-full sm:w-60">
-            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="relative w-full sm:w-64">
+            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari tagihan, ID pelanggan…"
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white"
+              className="w-full pl-9 pr-3.5 py-2 text-xs bg-neutral-100/80 dark:bg-white/[0.05] rounded-full text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white"
             />
           </div>
         </div>
@@ -424,31 +424,21 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
           <div className="space-y-2.5">
             {visibleBills.map(({ bill, urgency }) => {
               const { Icon, box } = getWorthfulCategoryMeta(bill.category, 0);
-              const badgeCls =
-                urgency.kind === 'overdue'
-                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                  : urgency.kind === 'today'
-                    ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                    : urgency.kind === 'soon'
-                      ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                      : urgency.kind === 'paid'
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-neutral-200/70 dark:bg-white/[0.08] text-neutral-700 dark:text-neutral-300';
 
               return (
                 <div
                   key={bill.id}
-                  className={`rounded-2xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                  className={`rounded-[24px] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
                     urgency.kind === 'overdue'
-                      ? 'border-rose-300/70 dark:border-rose-500/30 bg-rose-50/40 dark:bg-rose-950/15'
+                      ? 'bg-rose-50/75 dark:bg-rose-950/25'
                       : urgency.kind === 'today' || urgency.kind === 'soon'
-                        ? 'border-amber-300/70 dark:border-amber-500/25 bg-amber-50/40 dark:bg-amber-950/15'
-                        : 'border-black/[0.06] dark:border-white/[0.07] bg-neutral-50/70 dark:bg-white/[0.03]'
+                        ? 'bg-amber-50/80 dark:bg-amber-950/25'
+                        : 'bg-neutral-50/85 dark:bg-white/[0.035]'
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 mt-0.5 ${box}`}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${box}`}
                     >
                       <Icon className="w-5 h-5" />
                     </div>
@@ -458,10 +448,18 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                           {bill.title}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold ${badgeCls}`}
+                          className={`inline-flex items-center gap-1 text-[11px] font-bold ${
+                            urgency.kind === 'overdue'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : urgency.kind === 'today' || urgency.kind === 'soon'
+                                ? 'text-amber-700 dark:text-amber-300'
+                                : urgency.kind === 'paid'
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-neutral-500 dark:text-neutral-400'
+                          }`}
                         >
                           {urgency.kind === 'overdue' && <AlertTriangle className="w-3 h-3" />}
-                          {urgency.label}
+                          · {urgency.label}
                         </span>
                       </div>
 
@@ -505,7 +503,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => openPayDialog(bill)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Bayar
@@ -514,7 +512,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onTogglePaidStatus(bill)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-full border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.08] transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Belum Lunas
@@ -525,7 +523,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                         type="button"
                         onClick={() => onEditBill(bill)}
                         aria-label={`Edit ${bill.title}`}
-                        className="p-2 rounded-xl text-neutral-500 hover:text-neutral-950 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                        className="p-2 rounded-full text-neutral-500 hover:text-neutral-950 dark:hover:text-white hover:bg-neutral-200/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -534,7 +532,7 @@ export const EBillsView: React.FC<EBillsViewProps> = ({
                         type="button"
                         onClick={() => onDeleteBill(bill)}
                         aria-label={`Hapus ${bill.title}`}
-                        className="p-2 rounded-xl text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                        className="p-2 rounded-full text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

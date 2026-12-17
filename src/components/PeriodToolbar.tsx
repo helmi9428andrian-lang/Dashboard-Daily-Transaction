@@ -37,7 +37,7 @@ export const PeriodToolbar: React.FC<PeriodToolbarProps> = ({
       aria-label="Filter periode analisis"
       className="bento-card p-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-3"
     >
-      <div className="flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-neutral-100/90 dark:bg-white/[0.05]">
+      <div className="flex flex-wrap items-center gap-1 p-1 rounded-full bg-neutral-100/90 dark:bg-white/[0.05]">
         {PRESETS.map((item) => {
           const isActive = preset === item.id;
           return (
@@ -45,7 +45,7 @@ export const PeriodToolbar: React.FC<PeriodToolbarProps> = ({
               key={item.id}
               type="button"
               onClick={() => onSelectPreset(item.id)}
-              className={`relative px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0 ${
+              className={`relative px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'text-neutral-950 dark:text-white'
                   : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
@@ -55,7 +55,7 @@ export const PeriodToolbar: React.FC<PeriodToolbarProps> = ({
                 <motion.span
                   layoutId="worthful-period-pill"
                   transition={WORTHFUL_SPRING}
-                  className="absolute inset-0 rounded-xl bg-white dark:bg-[#232328] shadow-xs"
+                  className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
                 />
               )}
               <span className="relative z-10">{item.label}</span>
@@ -65,7 +65,7 @@ export const PeriodToolbar: React.FC<PeriodToolbarProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08]">
+        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-neutral-100/80 dark:bg-white/[0.05]">
           <Calendar className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
           <input
             type="date"
@@ -88,7 +88,7 @@ export const PeriodToolbar: React.FC<PeriodToolbarProps> = ({
           aria-label="Bandingkan periode"
           value={compareMode}
           onChange={(e) => onChangeCompare(e.target.value as CompareMode)}
-          className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white"
+          className="bg-neutral-100/80 dark:bg-white/[0.05] rounded-full px-3.5 py-1.5 text-xs font-semibold text-neutral-700 dark:text-neutral-200 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white cursor-pointer"
         >
           <option value="prev">vs Periode Sebelumnya</option>
           <option value="yoy">vs Tahun Lalu (YoY)</option>

@@ -30,6 +30,7 @@ import { PeriodToolbar } from './components/PeriodToolbar';
 import { Sidebar, TopNavigationBar, UserAccountMenu } from './components/Sidebar';
 import { SpendingHeatmapChart } from './components/SpendingHeatmapChart';
 import { TransactionModal, type InvestPrefill } from './components/TransactionModal';
+import { WalletCardModal } from './components/WalletCardModal';
 import { WORTHFUL_SPRING } from './components/WorthfulPrimitives';
 import {
   consumeLegacyTransactions,
@@ -84,6 +85,7 @@ import {
   filterByPeriod,
   generateInsights,
   isCashflowTx,
+  isInvestmentAccountName,
   resolvePresetRange,
 } from './utils/financeEngine';
 import { formatDateLabel, lastDayOfMonth, nowTimeHHMM, todayISO } from './utils/format';
@@ -200,6 +202,9 @@ export default function App() {
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<EBill | null>(null);
+  const [billInitialDueDate, setBillInitialDueDate] = useState<string | null>(null);
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [editingWallet, setEditingWallet] = useState<AccountTemplateItem | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   // Live IHSG / Forex market tracking
@@ -379,9 +384,14 @@ export default function App() {
     [stats, compareStats, calendar.length]
   );
 
+  const accountTemplates = useMemo(
+    () => config.accountTemplates || DEFAULT_ACCOUNT_TEMPLATES,
+    [config.accountTemplates]
+  );
+
   const accounts = useMemo(
-    () => computeAccountFlows(transactions, period),
-    [transactions, period]
+    () => computeAccountFlows(transactions, period, accountTemplates),
+    [transactions, period, accountTemplates]
   );
 
   const transfersInPeriod = useMemo(
@@ -755,6 +765,24 @@ export default function App() {
     );
   };
 
+  const handleQuickPayBillFromCalendar = (bill: EBill) => {
+    const defaultAccount =
+      bill.account ||
+      accountTemplates.find((a) => a.group !== 'Investasi')?.name ||
+      'Dompet Tunai';
+    handlePayBill(bill, {
+      account: defaultAccount,
+      recordExpense: true,
+      advanceRecurring: bill.frequency !== 'once',
+    });
+  };
+
+  const handleOpenAddBillAtDate = (date: string) => {
+    setEditingBill(null);
+    setBillInitialDueDate(date);
+    setBillModalOpen(true);
+  };
+
   const handleToggleBillPaidStatus = (bill: EBill) => {
     if (!activeProfile || !isDashboardUnlocked) return;
     const nextStatus = bill.status === 'paid' ? 'unpaid' : 'paid';
@@ -948,8 +976,6 @@ export default function App() {
     }));
   };
 
-  const accountTemplates = config.accountTemplates || DEFAULT_ACCOUNT_TEMPLATES;
-
   const handleAddAccountTemplate = (item: AccountTemplateItem) => {
     const clean = item.name.trim();
     if (!clean) return;
@@ -960,10 +986,104 @@ export default function App() {
       }
       return {
         ...prev,
-        accountTemplates: [...current, { name: clean, group: item.group }],
+        accountTemplates: [
+          ...current,
+          {
+            ...item,
+            name: clean,
+            customCard: true,
+            createdAt: item.createdAt || new Date().toISOString(),
+          },
+        ],
       };
     });
-    notify('success', `Akun "${clean}" ditambahkan ke daftar dropdown.`);
+    notify('success', `Dompet "${clean}" ditambahkan dan tersimpan ke kartu Anda.`);
+  };
+
+  const handleOpenAddWallet = () => {
+    setEditingWallet(null);
+    setWalletModalOpen(true);
+  };
+
+  const handleOpenEditWallet = (accountName: string) => {
+    const existing = accountTemplates.find(
+      (t) => t.name.toLowerCase() === accountName.toLowerCase()
+    );
+    if (existing) {
+      setEditingWallet(existing);
+    } else {
+      const inferredGroup = isInvestmentAccountName(accountName)
+        ? 'Investasi'
+        : /gopay|ovo|dana|shopee|linkaja/i.test(accountName)
+          ? 'E-Wallet'
+          : /tunai|cash|dompet/i.test(accountName)
+            ? 'Tunai'
+            : 'Bank';
+      setEditingWallet({
+        name: accountName,
+        group: inferredGroup,
+        customCard: true,
+      });
+    }
+    setWalletModalOpen(true);
+  };
+
+  const handleSaveWalletCard = (item: AccountTemplateItem, previousName?: string) => {
+    const clean = item.name.trim();
+    if (!clean) return;
+
+    updateAndPersistConfig((prev) => {
+      const current = prev.accountTemplates || DEFAULT_ACCOUNT_TEMPLATES;
+      const targetKey = (previousName || clean).toLowerCase();
+      const idx = current.findIndex((t) => t.name.toLowerCase() === targetKey);
+      const nextItem: AccountTemplateItem = {
+        ...item,
+        name: clean,
+        customCard: true,
+        createdAt: item.createdAt || new Date().toISOString(),
+      };
+      const nextList =
+        idx >= 0
+          ? current.map((t, i) => (i === idx ? nextItem : t))
+          : [...current, nextItem];
+      return {
+        ...prev,
+        accountTemplates: nextList,
+      };
+    });
+
+    // If wallet was renamed, keep existing transactions synced to the new wallet name
+    if (
+      previousName &&
+      previousName !== clean &&
+      activeProfile &&
+      isDashboardUnlocked
+    ) {
+      const pid = activeProfile.id;
+      setTransactions((prev) => {
+        let changed = false;
+        const next = prev.map((tx) => {
+          const matchAccount = tx.account === previousName;
+          const matchTransferTarget = tx.type === 2 && tx.category === previousName;
+          if (!matchAccount && !matchTransferTarget) return tx;
+          changed = true;
+          return {
+            ...tx,
+            account: matchAccount ? clean : tx.account,
+            category: matchTransferTarget ? clean : tx.category,
+          };
+        });
+        if (changed) saveProfileTransactions(pid, next);
+        return changed ? next : prev;
+      });
+    }
+
+    notify(
+      'success',
+      previousName
+        ? `Kartu dompet "${clean}" diperbarui dan tersimpan.`
+        : `Kartu dompet "${clean}" ditambahkan dan tersimpan.`
+    );
   };
 
   const handleRemoveAccountTemplate = (name: string) => {
@@ -973,7 +1093,7 @@ export default function App() {
         (t) => t.name !== name
       ),
     }));
-    notify('info', `Akun template "${name}" dihapus dari daftar.`);
+    notify('info', `Dompet "${name}" dihapus dari daftar kartu.`);
   };
 
   const handleRefreshDashboard = async () => {
@@ -1155,7 +1275,7 @@ export default function App() {
                 disabled={isRefreshing || isSyncingLive}
                 aria-label="Refresh dashboard"
                 title="Refresh data & harga pasar live"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 ${isRefreshing || isSyncingLive ? 'animate-spin' : ''}`}
@@ -1167,7 +1287,7 @@ export default function App() {
                 type="button"
                 onClick={() => setIsDark((d) => !d)}
                 aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="p-2 rounded-xl border border-black/[0.07] dark:border-white/[0.1] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors"
+                className="p-2 rounded-full border border-black/[0.05] dark:border-white/[0.08] bg-white dark:bg-[#121215] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors cursor-pointer shadow-xs"
               >
                 {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -1290,6 +1410,8 @@ export default function App() {
                         account: prev.account === accName ? '' : accName,
                       }));
                     }}
+                    onAddWallet={handleOpenAddWallet}
+                    onEditWallet={handleOpenEditWallet}
                   />
 
               <KpiGrid
@@ -1313,9 +1435,18 @@ export default function App() {
 
               <SpendingHeatmapChart
                 cashflowRows={filteredPeriodCashflow}
+                bills={bills}
                 endDateISO={period.to}
                 onSelectDay={handleJumpToDay}
                 onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
+                onEditBill={(bill) => {
+                  setEditingBill(bill);
+                  setBillInitialDueDate(null);
+                  setBillModalOpen(true);
+                }}
+                onQuickPayBill={handleQuickPayBillFromCalendar}
+                onAddBillAtDate={handleOpenAddBillAtDate}
+                onOpenEBills={() => setActiveNav('ebill')}
                 activeFilterLabel={activeFilterLabel}
               />
 
@@ -1373,9 +1504,18 @@ export default function App() {
             <div className="space-y-5">
               <SpendingHeatmapChart
                 cashflowRows={filteredPeriodCashflow}
+                bills={bills}
                 endDateISO={period.to}
                 onSelectDay={handleJumpToDay}
                 onEditTransaction={(tx) => handleOpenTxForm(tx.type, tx)}
+                onEditBill={(bill) => {
+                  setEditingBill(bill);
+                  setBillInitialDueDate(null);
+                  setBillModalOpen(true);
+                }}
+                onQuickPayBill={handleQuickPayBillFromCalendar}
+                onAddBillAtDate={handleOpenAddBillAtDate}
+                onOpenEBills={() => setActiveNav('ebill')}
                 activeFilterLabel={activeFilterLabel}
               />
               <DailyLedger
@@ -1399,6 +1539,8 @@ export default function App() {
               accountTemplates={accountTemplates}
               onAddAccountTemplate={handleAddAccountTemplate}
               onRemoveAccountTemplate={handleRemoveAccountTemplate}
+              onOpenAddWallet={handleOpenAddWallet}
+              onOpenEditWallet={handleOpenEditWallet}
               onAddTransfer={() => handleOpenTxForm(2, null)}
               onEdit={(tx) => handleOpenTxForm(tx.type, tx)}
               onDelete={handleRequestDeleteTx}
@@ -1490,11 +1632,25 @@ export default function App() {
         <EBillModal
           open={billModalOpen}
           editingBill={editingBill}
+          initialDueDate={billInitialDueDate}
           accountTemplates={accountTemplates}
           onSave={(data, id) => handleSaveBill(data, id)}
           onClose={() => {
             setBillModalOpen(false);
             setEditingBill(null);
+            setBillInitialDueDate(null);
+          }}
+        />
+
+        <WalletCardModal
+          open={walletModalOpen}
+          editingWallet={editingWallet}
+          existingNames={accountTemplates.map((t) => t.name)}
+          onSave={handleSaveWalletCard}
+          onDelete={(name) => handleRemoveAccountTemplate(name)}
+          onClose={() => {
+            setWalletModalOpen(false);
+            setEditingWallet(null);
           }}
         />
 

@@ -43,65 +43,91 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature Worthful squircle surfaces */
+/* Signature fluid squircle surfaces — soft, airy, never boxy */
 .bento-card {
   background-color: var(--bento-card);
-  border-radius: 1.75rem;
-  border: 1px solid rgba(15, 23, 42, 0.065);
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.04);
-  transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 2rem;
+  border: 1px solid rgba(15, 23, 42, 0.045);
+  box-shadow: 0 10px 32px -14px rgba(15, 23, 42, 0.065), 0 2px 8px -4px rgba(15, 23, 42, 0.03);
+  transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark .bento-card {
-  border-color: rgba(255, 255, 255, 0.085);
-  box-shadow: 0 6px 24px -8px rgba(0, 0, 0, 0.45);
+  border-color: rgba(255, 255, 255, 0.065);
+  box-shadow: 0 14px 38px -14px rgba(0, 0, 0, 0.58), 0 2px 10px -4px rgba(0, 0, 0, 0.35);
 }
 
-/* Worthful Soft-Tinted Pastel Bento Surfaces */
+/* Soft-Tinted Pastel Bento Surfaces */
 .worthful-tile-mint {
-  background: linear-gradient(155deg, #EEF9F2 0%, #E3F5EA 100%);
-  border: 1px solid rgba(16, 185, 129, 0.16);
+  background: linear-gradient(155deg, #F0FAF4 0%, #E4F6EC 100%);
+  border: 1px solid rgba(16, 185, 129, 0.12);
 }
 .dark .worthful-tile-mint {
-  background: linear-gradient(155deg, #0D1E16 0%, #0A1711 100%);
-  border: 1px solid rgba(52, 211, 153, 0.14);
+  background: linear-gradient(155deg, #0E2118 0%, #0A1812 100%);
+  border: 1px solid rgba(52, 211, 153, 0.11);
 }
 
 .worthful-tile-blush {
-  background: linear-gradient(155deg, #FFF2F3 0%, #FFE8EB 100%);
-  border: 1px solid rgba(244, 63, 94, 0.15);
+  background: linear-gradient(155deg, #FFF4F5 0%, #FFE9EC 100%);
+  border: 1px solid rgba(244, 63, 94, 0.11);
 }
 .dark .worthful-tile-blush {
-  background: linear-gradient(155deg, #1E1115 0%, #160C10 100%);
-  border: 1px solid rgba(251, 113, 133, 0.14);
+  background: linear-gradient(155deg, #211217 0%, #170C10 100%);
+  border: 1px solid rgba(251, 113, 133, 0.11);
 }
 
 .worthful-tile-sky {
-  background: linear-gradient(155deg, #EFF5FF 0%, #E5EEFF 100%);
-  border: 1px solid rgba(59, 130, 246, 0.15);
+  background: linear-gradient(155deg, #F1F6FF 0%, #E6EFFF 100%);
+  border: 1px solid rgba(59, 130, 246, 0.11);
 }
 .dark .worthful-tile-sky {
-  background: linear-gradient(155deg, #0F1726 0%, #0B111C 100%);
-  border: 1px solid rgba(96, 165, 250, 0.14);
+  background: linear-gradient(155deg, #101929 0%, #0B121E 100%);
+  border: 1px solid rgba(96, 165, 250, 0.11);
 }
 
 .worthful-tile-amber {
-  background: linear-gradient(155deg, #FFF9EB 0%, #FEF2D6 100%);
-  border: 1px solid rgba(245, 158, 11, 0.18);
+  background: linear-gradient(155deg, #FFFAF0 0%, #FEF3D9 100%);
+  border: 1px solid rgba(245, 158, 11, 0.13);
 }
 .dark .worthful-tile-amber {
-  background: linear-gradient(155deg, #1E180B 0%, #161108 100%);
-  border: 1px solid rgba(251, 191, 36, 0.14);
+  background: linear-gradient(155deg, #211A0C 0%, #171209 100%);
+  border: 1px solid rgba(251, 191, 36, 0.11);
 }
 
 .worthful-tile-lavender {
-  background: linear-gradient(155deg, #F5F3FF 0%, #ECE8FF 100%);
-  border: 1px solid rgba(124, 58, 237, 0.15);
+  background: linear-gradient(155deg, #F7F5FF 0%, #EEEAFF 100%);
+  border: 1px solid rgba(124, 58, 237, 0.11);
 }
 .dark .worthful-tile-lavender {
-  background: linear-gradient(155deg, #171326 0%, #110D1C 100%);
-  border: 1px solid rgba(167, 139, 250, 0.14);
+  background: linear-gradient(155deg, #191429 0%, #120E1F 100%);
+  border: 1px solid rgba(167, 139, 250, 0.11);
+}
+
+/* Subtle luxury metallic specular sheen for wallet cards */
+.luxury-card-sheen {
+  position: relative;
+  isolation: isolate;
+}
+.luxury-card-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0) 18%,
+    rgba(255, 250, 235, 0.13) 48%,
+    rgba(255, 255, 255, 0.03) 57%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  opacity: 0.7;
+  transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.luxury-card-sheen:hover::after {
+  opacity: 1;
 }
 
 /* Custom sleek scrollbar */

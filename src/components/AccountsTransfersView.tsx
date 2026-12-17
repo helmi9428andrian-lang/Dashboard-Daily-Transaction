@@ -19,6 +19,11 @@ import type {
 import { getBankCardVisualTheme } from '../utils/financeEngine';
 import { CHART_PALETTE, formatCompactRp, formatDateLabel, formatRp } from '../utils/format';
 import {
+  ContactlessGlyph,
+  EmvChipSvg,
+  LuxuryCardSurfaceOverlay,
+} from './WalletCardModal';
+import {
   AnimatedNumber,
   WORTHFUL_CARD_SPRING,
   WORTHFUL_SPRING,
@@ -30,6 +35,8 @@ interface AccountsTransfersViewProps {
   accountTemplates: AccountTemplateItem[];
   onAddAccountTemplate: (item: AccountTemplateItem) => void;
   onRemoveAccountTemplate: (name: string) => void;
+  onOpenAddWallet: () => void;
+  onOpenEditWallet: (accountName: string) => void;
   onAddTransfer: () => void;
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
@@ -45,6 +52,8 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
   accountTemplates,
   onAddAccountTemplate,
   onRemoveAccountTemplate,
+  onOpenAddWallet,
+  onOpenEditWallet,
   onAddTransfer,
   onEdit,
   onDelete,
@@ -144,7 +153,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             aria-label="Pilih akun spesifik"
             value={selectedAccount}
             onChange={(e) => setSelectedAccount(e.target.value)}
-            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-transparent rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="">Semua Akun ({scopedAccounts.length})</option>
             {scopedAccounts.map((a) => (
@@ -158,7 +167,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             aria-label="Filter jenis aktivitas akun"
             value={activityFilter}
             onChange={(e) => setActivityFilter(e.target.value as ActivityFilter)}
-            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-transparent rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="all">Semua Aktivitas</option>
             <option value="cashflow">Pemasukan &amp; Pengeluaran</option>
@@ -169,7 +178,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
             aria-label="Urutkan akun"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as SortMode)}
-            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl px-3 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
+            className="bg-neutral-100/80 dark:bg-white/[0.05] border border-transparent rounded-full px-3.5 py-1.5 text-xs font-medium text-neutral-900 dark:text-neutral-100"
           >
             <option value="freq">Paling Sering Dipakai</option>
             <option value="volume">Total Volume Terbesar</option>
@@ -200,7 +209,7 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
                 setActivityFilter('all');
                 setHideInvestmentAccounts(true);
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-full text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset
@@ -214,117 +223,227 @@ export const AccountsTransfersView: React.FC<AccountsTransfersViewProps> = ({
           whileTap={{ scale: 0.96 }}
           transition={WORTHFUL_SPRING}
           onClick={onAddTransfer}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           Catat Transfer
         </motion.button>
       </div>
 
-      {/* Tactile Animated Physical Cards Gallery */}
+      {/* Luxury Physical Metal Cards Gallery */}
       <section className="bento-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <div>
-            <h2 className="text-base font-bold text-neutral-950 dark:text-white">
+            <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
               Kartu Dompet &amp; Rekening
             </h2>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Klik salah satu kartu untuk memfokuskan mutasi dan riwayat transfernya.
+              Klik kartu untuk menyaring mutasi atau ketuk ikon pensil untuk mengatur material &amp; saldo awal.
             </p>
           </div>
-          {selectedAccount && (
-            <button
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {selectedAccount && (
+              <button
+                type="button"
+                onClick={() => setSelectedAccount('')}
+                className="text-xs font-bold text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Tampilkan Semua
+              </button>
+            )}
+            <motion.button
               type="button"
-              onClick={() => setSelectedAccount('')}
-              className="text-xs font-bold text-neutral-900 dark:text-white hover:underline"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.96 }}
+              transition={WORTHFUL_SPRING}
+              onClick={onOpenAddWallet}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-amber-100 dark:hover:bg-white text-white dark:text-neutral-950 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
             >
-              Tampilkan Semua Kartu
-            </button>
-          )}
+              <Plus className="w-3.5 h-3.5" />
+              <span>Tambah Kartu Dompet</span>
+            </motion.button>
+          </div>
         </div>
 
-        {scopedAccounts.length === 0 ? (
-          <p className="py-8 text-center text-sm text-neutral-500 dark:text-neutral-400">
-            Belum ada kartu akun aktif untuk filter pada periode ini.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {scopedAccounts.map((acc) => {
-              const theme = getBankCardVisualTheme(acc.account, acc.isInvestment);
-              const inflow = acc.income + acc.transferIn;
-              const outflow = acc.expense + acc.transferOut;
-              const totalFlow = inflow + outflow || 1;
-              const inPct = Math.round((inflow / totalFlow) * 100);
-              const isSelected = selectedAccount === acc.account;
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {scopedAccounts.map((acc) => {
+            const theme = getBankCardVisualTheme(
+              acc.account,
+              acc.isInvestment,
+              acc.cardFinish,
+              acc.last4,
+              acc.templateGroup
+            );
+            const isLight = Boolean(theme.isLight);
+            const inflow = acc.income + acc.transferIn;
+            const outflow = acc.expense + acc.transferOut;
+            const totalFlow = inflow + outflow || 1;
+            const inPct = inflow + outflow > 0 ? Math.round((inflow / totalFlow) * 100) : 100;
+            const isSelected = selectedAccount === acc.account;
 
-              return (
-                <motion.button
-                  key={acc.account}
-                  type="button"
-                  layout
-                  whileHover={{ y: -4, scale: 1.015 }}
-                  whileTap={{ scale: 0.98 }}
-                  animate={{
-                    scale: isSelected ? 1.02 : selectedAccount ? 0.97 : 1,
-                    opacity: selectedAccount && !isSelected ? 0.55 : 1,
-                  }}
-                  transition={WORTHFUL_CARD_SPRING}
-                  onClick={() =>
-                    setSelectedAccount((prev) => (prev === acc.account ? '' : acc.account))
+            return (
+              <motion.div
+                key={acc.account}
+                role="button"
+                tabIndex={0}
+                layout
+                whileHover={{ y: -5, scale: 1.015 }}
+                whileTap={{ scale: 0.985 }}
+                animate={{
+                  scale: isSelected ? 1.02 : selectedAccount ? 0.97 : 1,
+                  opacity: selectedAccount && !isSelected ? 0.55 : 1,
+                }}
+                transition={WORTHFUL_CARD_SPRING}
+                onClick={() =>
+                  setSelectedAccount((prev) => (prev === acc.account ? '' : acc.account))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedAccount((prev) => (prev === acc.account ? '' : acc.account));
                   }
-                  className={`relative overflow-hidden rounded-3xl bg-gradient-to-br ${theme.gradient} p-5 text-left text-white shadow-lg cursor-pointer ${
-                    isSelected
-                      ? 'ring-2 ring-neutral-950 dark:ring-white ring-offset-2 ring-offset-white dark:ring-offset-[#121215]'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={`inline-block w-6 h-4 rounded-[4px] border ${
-                          theme.chipTone === 'gold'
-                            ? 'bg-amber-200/85 border-amber-100/60'
-                            : 'bg-neutral-200/85 border-white/50'
+                }}
+                className={`group relative overflow-hidden rounded-[28px] bg-gradient-to-br ${theme.gradient} p-5 text-left ${
+                  isLight ? 'text-neutral-950' : 'text-white'
+                } shadow-[0_18px_38px_-14px_rgba(0,0,0,0.34)] cursor-pointer luxury-card-sheen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
+                  isSelected
+                    ? 'ring-2 ring-neutral-950 dark:ring-amber-200 ring-offset-2 ring-offset-white dark:ring-offset-[#121215]'
+                    : ''
+                }`}
+              >
+                <LuxuryCardSurfaceOverlay
+                  accentLine={theme.accentLine}
+                  pattern={theme.pattern}
+                  isLight={isLight}
+                />
+
+                <div className="relative z-10 flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <EmvChipSvg tone={theme.chipTone} />
+                    <div className="min-w-0">
+                      <div
+                        className={`text-xs font-extrabold tracking-[0.14em] truncate ${
+                          isLight ? 'text-neutral-950' : 'text-white/95'
                         }`}
-                      />
-                      <span className="text-xs font-extrabold tracking-wider opacity-95">
+                      >
                         {theme.brandLabel}
-                      </span>
+                      </div>
+                      <div
+                        className={`text-[10px] font-medium tracking-[0.18em] mt-0.5 ${
+                          isLight ? 'text-neutral-500' : 'text-amber-100/70'
+                        }`}
+                      >
+                        {theme.tierLabel}
+                      </div>
                     </div>
-                    <span className="text-[11px] font-mono-num opacity-75">
-                      •••• {theme.maskedDigits}
-                    </span>
                   </div>
 
-                  <div className="mt-5">
-                    <div className="text-xs text-white/75 truncate">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span
+                      className={`text-[11px] font-mono-num tabular-nums tracking-wider ${
+                        isLight ? 'text-neutral-500' : 'text-white/75'
+                      }`}
+                    >
+                      •••• {theme.maskedDigits}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenEditWallet(acc.account);
+                      }}
+                      aria-label={`Atur kartu ${acc.account}`}
+                      title="Atur tampilan & saldo awal kartu"
+                      className={`p-1.5 rounded-full transition-colors cursor-pointer ${
+                        isLight
+                          ? 'bg-black/[0.06] hover:bg-black/[0.12] text-neutral-700 hover:text-neutral-950'
+                          : 'bg-white/10 hover:bg-white/25 text-white/85 hover:text-white'
+                      }`}
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="relative z-10 mt-5 flex items-end justify-between gap-2">
+                  <div className="min-w-0">
+                    <div
+                      className={`text-xs truncate ${
+                        isLight ? 'text-neutral-600' : 'text-white/70'
+                      }`}
+                    >
                       {acc.account} · {theme.groupLabel}
                     </div>
                     <div className="mt-1 text-2xl font-extrabold font-mono-num tabular-nums tracking-tight">
                       <AnimatedNumber value={acc.net} formatter={formatRp} />
                     </div>
                   </div>
+                  <ContactlessGlyph
+                    className={`w-4 h-4 shrink-0 mb-1 ${
+                      isLight ? 'text-neutral-500' : 'text-white/55'
+                    }`}
+                  />
+                </div>
 
-                  <div className="mt-4 pt-3 border-t border-white/15 space-y-1.5">
-                    <div className="h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${inPct}%` }}
-                        transition={WORTHFUL_SPRING}
-                        className="h-full rounded-full bg-emerald-300"
-                      />
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono-num tabular-nums text-white/80">
-                      <span>Masuk {formatCompactRp(inflow)}</span>
-                      <span>Keluar {formatCompactRp(outflow)}</span>
-                    </div>
+                <div
+                  className={`relative z-10 mt-4 pt-3 border-t space-y-1.5 ${
+                    isLight ? 'border-black/[0.08]' : 'border-white/15'
+                  }`}
+                >
+                  <div
+                    className={`h-1.5 w-full rounded-full overflow-hidden ${
+                      isLight ? 'bg-black/[0.08]' : 'bg-white/15'
+                    }`}
+                  >
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${inPct}%` }}
+                      transition={WORTHFUL_SPRING}
+                      className={`h-full rounded-full ${
+                        isLight ? 'bg-neutral-900' : 'bg-amber-200/90'
+                      }`}
+                    />
                   </div>
-                </motion.button>
-              );
-            })}
-          </div>
-        )}
+                  <div
+                    className={`flex items-center justify-between text-[11px] font-mono-num tabular-nums ${
+                      isLight ? 'text-neutral-600' : 'text-white/80'
+                    }`}
+                  >
+                    <span>
+                      {acc.txCount === 0 && acc.initialBalance > 0
+                        ? `Saldo awal ${formatCompactRp(acc.initialBalance)}`
+                        : `Masuk ${formatCompactRp(inflow)}`}
+                    </span>
+                    <span>Keluar {formatCompactRp(outflow)}</span>
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
+
+          {/* Tactile Luxury Add New Wallet Card Tile */}
+          <motion.button
+            type="button"
+            whileHover={{ y: -4, scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            transition={WORTHFUL_CARD_SPRING}
+            onClick={onOpenAddWallet}
+            className="min-h-[196px] rounded-[28px] border border-dashed border-black/[0.12] dark:border-amber-200/25 bg-gradient-to-br from-neutral-50 via-white to-neutral-100/70 dark:from-[#16161B] dark:via-[#121216] dark:to-[#181612] hover:border-neutral-950/35 dark:hover:border-amber-200/50 p-5 flex flex-col items-center justify-center text-center gap-2.5 transition-colors cursor-pointer group"
+          >
+            <div className="w-12 h-12 rounded-full bg-neutral-950 dark:bg-amber-200/15 text-amber-200 dark:text-amber-300 flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+              <Plus className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-sm font-extrabold text-neutral-950 dark:text-white">
+                Tambah Dompet Baru
+              </div>
+              <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 max-w-[200px]">
+                Pilih bank, e-wallet, saldo awal, dan 12 material kartu mewah
+              </div>
+            </div>
+          </motion.button>
+        </div>
       </section>
 
       {/* 2 Interactive Account Charts */}

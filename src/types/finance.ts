@@ -26,9 +26,31 @@ export type KursMap = Record<string, KursEntry>;
 
 export type AccountGroup = 'Bank' | 'E-Wallet' | 'Tunai' | 'Investasi' | 'Lainnya';
 
+export type LuxuryCardFinish =
+  | 'auto'
+  | 'obsidian-gold'
+  | 'emerald-vault'
+  | 'midnight-sapphire'
+  | 'champagne-bronze'
+  | 'burgundy-velvet'
+  | 'titanium-slate'
+  | 'pearl-platinum'
+  | 'rose-quartz'
+  | 'royal-amethyst'
+  | 'sunset-copper'
+  | 'jade-mist'
+  | 'arctic-cobalt';
+
+export type CardSurfacePattern = 'arcs' | 'waves' | 'rings' | 'prism' | 'linen' | 'mesh';
+
 export interface AccountTemplateItem {
   name: string;
   group: AccountGroup;
+  cardFinish?: LuxuryCardFinish;
+  last4?: string;
+  initialBalance?: number;
+  customCard?: boolean;
+  createdAt?: string;
 }
 
 export interface AppConfig {
@@ -103,6 +125,7 @@ export interface AccountFlow {
   transferIn: number;
   transferOut: number;
   investNet: number;
+  initialBalance: number;
   net: number;
   weight: number;
   txCount: number;
@@ -111,6 +134,10 @@ export interface AccountFlow {
   transferCount: number;
   investCount: number;
   isInvestment: boolean;
+  cardFinish?: LuxuryCardFinish;
+  last4?: string;
+  templateGroup?: AccountGroup;
+  isCustomCard?: boolean;
 }
 
 export interface Holding {

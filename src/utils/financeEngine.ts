@@ -1,12 +1,15 @@
 import type {
   AccountFlow,
+  AccountGroup,
   AccountTemplateItem,
   AppConfig,
+  CardSurfacePattern,
   CompareMode,
   DaySummary,
   DeltaInfo,
   Holding,
   KursMap,
+  LuxuryCardFinish,
   PeriodPreset,
   PeriodRange,
   PeriodStats,
@@ -343,7 +346,8 @@ export function normalizeInvestmentTransaction(
 
 export function computeAccountFlows(
   allTransactions: Transaction[],
-  period: PeriodRange
+  period: PeriodRange,
+  accountTemplates: AccountTemplateItem[] = []
 ): AccountFlow[] {
   const m: Record<
     string,
@@ -361,6 +365,11 @@ export function computeAccountFlows(
       investCount: number;
     }
   > = {};
+
+  const templateMap = new Map<string, AccountTemplateItem>();
+  for (const tpl of accountTemplates) {
+    templateMap.set(tpl.name.toLowerCase(), tpl);
+  }
 
   const ensure = (acc: string) => {
     const key = acc || 'Lainnya';
@@ -381,6 +390,13 @@ export function computeAccountFlows(
     }
     return m[key];
   };
+
+  // Ensure saved custom wallet cards & templates with opening balance appear immediately
+  for (const tpl of accountTemplates) {
+    if (tpl.customCard || (tpl.initialBalance && tpl.initialBalance > 0)) {
+      ensure(tpl.name);
+    }
+  }
 
   for (const r of filterByPeriod(allTransactions, period)) {
     if (r.type === 1) {
@@ -413,7 +429,10 @@ export function computeAccountFlows(
 
   return Object.values(m)
     .map((x) => {
+      const tpl = templateMap.get(x.a.toLowerCase());
+      const initialBalance = tpl?.initialBalance || 0;
       const isInv =
+        tpl?.group === 'Investasi' ||
         isInvestmentAccountName(x.a) ||
         (x.investCount > 0 && x.expenseCount === 0 && x.incomeCount === 0);
       return {
@@ -423,14 +442,19 @@ export function computeAccountFlows(
         transferIn: x.ti,
         transferOut: x.to,
         investNet: x.v,
-        net: x.i - x.e + x.ti - x.to - x.v,
-        weight: x.i + x.e + x.ti + x.to + Math.abs(x.v),
+        initialBalance,
+        net: initialBalance + x.i - x.e + x.ti - x.to - x.v,
+        weight: initialBalance + x.i + x.e + x.ti + x.to + Math.abs(x.v),
         txCount: x.txCount,
         expenseCount: x.expenseCount,
         incomeCount: x.incomeCount,
         transferCount: x.transferCount,
         investCount: x.investCount,
         isInvestment: isInv,
+        cardFinish: tpl?.cardFinish,
+        last4: tpl?.last4,
+        templateGroup: tpl?.group,
+        isCustomCard: tpl?.customCard,
       };
     })
     .sort((a, b) => b.txCount - a.txCount || b.weight - a.weight);
@@ -645,11 +669,38 @@ export function computeNetWorthSeries(
   );
   const investCostBasis = holdings.reduce((sum, h) => sum + h.costBasis, 0);
 
+  const initialWalletCash = (config.accountTemplates || []).reduce((sum, tpl) => {
+    const val = tpl.initialBalance || 0;
+    if (val <= 0) return sum;
+    return sum + val;
+  }, 0);
+
   const sorted = [...allTransactions].sort((a, b) =>
     `${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1
   );
 
   if (sorted.length === 0) {
+    if (initialWalletCash > 0) {
+      const ym = todayISO().slice(0, 7);
+      const mIdx = Math.max(0, Math.min(11, parseInt(ym.slice(5, 7), 10) - 1));
+      const pt: NetWorthPoint = {
+        month: ym,
+        label: `${MONTH_SHORT_ID[mIdx]} '${ym.slice(2, 4)}`,
+        cash: initialWalletCash,
+        invest: 0,
+        total: initialWalletCash,
+      };
+      return {
+        totalNetWorth: initialWalletCash,
+        cashBalance: initialWalletCash,
+        investMarketValue: 0,
+        investCostBasis: 0,
+        monthDelta: initialWalletCash,
+        monthDeltaPct: null,
+        points: [pt],
+      };
+    }
+
     return {
       totalNetWorth: 0,
       cashBalance: 0,
@@ -662,7 +713,7 @@ export function computeNetWorthSeries(
   }
 
   const monthMap = new Map<string, { cash: number; invest: number }>();
-  let runningCash = 0;
+  let runningCash = initialWalletCash;
   let runningInvestCost = 0;
 
   for (const tx of sorted) {
@@ -836,7 +887,160 @@ export interface BankCardVisualTheme {
   groupLabel: string;
   maskedDigits: string;
   chipTone: 'gold' | 'silver';
+  accentLine: string;
+  tierLabel: string;
+  pattern: CardSurfacePattern;
+  isLight?: boolean;
 }
+
+export interface LuxuryFinishPreset {
+  id: LuxuryCardFinish;
+  name: string;
+  subtitle: string;
+  gradient: string;
+  swatch: string;
+  chipTone: 'gold' | 'silver';
+  accentLine: string;
+  tierLabel: string;
+  pattern: CardSurfacePattern;
+  isLight?: boolean;
+}
+
+export const LUXURY_CARD_FINISHES: LuxuryFinishPreset[] = [
+  {
+    id: 'obsidian-gold',
+    name: 'Obsidian Gold',
+    subtitle: 'Matte black metal & emas',
+    gradient: 'from-[#17171B] via-[#0C0C0F] to-[#1D1912]',
+    swatch: 'linear-gradient(135deg, #1E1D22 0%, #09090B 60%, #B8934A 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-amber-200/25',
+    tierLabel: 'PRIVATE RESERVE',
+    pattern: 'arcs',
+  },
+  {
+    id: 'pearl-platinum',
+    name: 'Pearl Platinum',
+    subtitle: 'Titanium perak terang minimalis',
+    gradient: 'from-[#F6F7FA] via-[#E5E8EF] to-[#D4D9E3]',
+    swatch: 'linear-gradient(135deg, #FFFFFF 0%, #E4E8F0 55%, #C1C9D6 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-black/[0.09]',
+    tierLabel: 'PLATINUM LIGHT',
+    pattern: 'prism',
+    isLight: true,
+  },
+  {
+    id: 'emerald-vault',
+    name: 'Emerald Vault',
+    subtitle: 'Hijau zamrud private banking',
+    gradient: 'from-[#06382C] via-[#0A4D3C] to-[#041E17]',
+    swatch: 'linear-gradient(135deg, #0D5C48 0%, #052B21 70%, #C6A45C 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-emerald-200/25',
+    tierLabel: 'WEALTH EDITION',
+    pattern: 'rings',
+  },
+  {
+    id: 'midnight-sapphire',
+    name: 'Midnight Sapphire',
+    subtitle: 'Biru safir satin mewah',
+    gradient: 'from-[#0B1F44] via-[#123269] to-[#061126]',
+    swatch: 'linear-gradient(135deg, #183E80 0%, #091836 72%, #A6C1EE 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-sky-200/25',
+    tierLabel: 'SIGNATURE',
+    pattern: 'waves',
+  },
+  {
+    id: 'champagne-bronze',
+    name: 'Champagne Bronze',
+    subtitle: 'Perunggu hangat & sampanye',
+    gradient: 'from-[#3B2C1E] via-[#543E28] to-[#21170E]',
+    swatch: 'linear-gradient(135deg, #6B4F33 0%, #2E2115 70%, #E7CBA0 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-amber-100/30',
+    tierLabel: 'PRESTIGE',
+    pattern: 'linen',
+  },
+  {
+    id: 'rose-quartz',
+    name: 'Rose Quartz',
+    subtitle: 'Satin rose gold lembut',
+    gradient: 'from-[#7A444F] via-[#9E5F68] to-[#522B35]',
+    swatch: 'linear-gradient(135deg, #C78C92 0%, #8E505B 62%, #F2D1C9 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-rose-100/30',
+    tierLabel: 'ATELIER ROSE',
+    pattern: 'waves',
+  },
+  {
+    id: 'burgundy-velvet',
+    name: 'Burgundy Velvet',
+    subtitle: 'Merlot gelap & rose gold',
+    gradient: 'from-[#3A0E1E] via-[#56162C] to-[#1E060E]',
+    swatch: 'linear-gradient(135deg, #691A35 0%, #290914 70%, #E8B4A0 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-rose-200/25',
+    tierLabel: 'PREMIER',
+    pattern: 'arcs',
+  },
+  {
+    id: 'royal-amethyst',
+    name: 'Royal Amethyst',
+    subtitle: 'Ungu imperial beludru',
+    gradient: 'from-[#281548] via-[#412170] to-[#170B2B]',
+    swatch: 'linear-gradient(135deg, #5A2E9C 0%, #241242 68%, #D4B8FF 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-violet-200/25',
+    tierLabel: 'IMPERIAL',
+    pattern: 'rings',
+  },
+  {
+    id: 'sunset-copper',
+    name: 'Sunset Copper',
+    subtitle: 'Tembaga hangat brushed metal',
+    gradient: 'from-[#6B2F14] via-[#9A481F] to-[#3D1809]',
+    swatch: 'linear-gradient(135deg, #BD5A2A 0%, #5B240E 68%, #F4C496 100%)',
+    chipTone: 'gold',
+    accentLine: 'border-orange-200/30',
+    tierLabel: 'COPPER CRAFT',
+    pattern: 'mesh',
+  },
+  {
+    id: 'jade-mist',
+    name: 'Jade Mist',
+    subtitle: 'Giok teal satin modern',
+    gradient: 'from-[#0E4A4B] via-[#156969] to-[#082E30]',
+    swatch: 'linear-gradient(135deg, #1E8280 0%, #0C3F40 68%, #9BE8DF 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-teal-200/25',
+    tierLabel: 'JADE SELECT',
+    pattern: 'waves',
+  },
+  {
+    id: 'arctic-cobalt',
+    name: 'Arctic Cobalt',
+    subtitle: 'Biru kobalt elektrik satin',
+    gradient: 'from-[#10388C] via-[#1B53C2] to-[#091E54]',
+    swatch: 'linear-gradient(135deg, #2563EB 0%, #0F2B70 68%, #93C5FD 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-blue-200/30',
+    tierLabel: 'INFINITE',
+    pattern: 'prism',
+  },
+  {
+    id: 'titanium-slate',
+    name: 'Titanium Slate',
+    subtitle: 'Brushed dark titanium',
+    gradient: 'from-[#2A2D35] via-[#3A3F4B] to-[#1A1C22]',
+    swatch: 'linear-gradient(135deg, #4B5260 0%, #20232B 70%, #D8DEE9 100%)',
+    chipTone: 'silver',
+    accentLine: 'border-white/25',
+    tierLabel: 'TITANIUM',
+    pattern: 'linen',
+  },
+];
 
 function deterministicLast4(name: string): string {
   let hash = 1337;
@@ -846,139 +1050,247 @@ function deterministicLast4(name: string): string {
   return String(Math.abs(hash)).padStart(4, '0');
 }
 
+function groupToDisplayLabel(group?: AccountGroup, isInvestment = false): string {
+  if (group === 'Bank') return 'Rekening Bank';
+  if (group === 'E-Wallet') return 'E-Wallet';
+  if (group === 'Tunai') return 'Kas Tunai';
+  if (group === 'Investasi') return 'Investasi & Valas';
+  if (group === 'Lainnya') return 'Dompet Khusus';
+  return isInvestment ? 'Investasi' : 'Akun Keuangan';
+}
+
 export function getBankCardVisualTheme(
   accountName: string,
-  isInvestment = false
+  isInvestment = false,
+  customFinish?: LuxuryCardFinish,
+  customLast4?: string,
+  templateGroup?: AccountGroup
 ): BankCardVisualTheme {
   const n = accountName.toLowerCase();
-  const maskedDigits = deterministicLast4(accountName);
+  const maskedDigits =
+    customLast4 && /^\d{4}$/.test(customLast4)
+      ? customLast4
+      : deterministicLast4(accountName);
+
+  const inferBrandLabel = () => {
+    if (/bca/i.test(n)) return 'BCA';
+    if (/mandiri/i.test(n)) return 'MANDIRI';
+    if (/bni\s*valas/i.test(n)) return 'BNI VALAS';
+    if (/bni/i.test(n)) return 'BNI';
+    if (/bri/i.test(n)) return 'BRI';
+    if (/bsi/i.test(n)) return 'BSI';
+    if (/cimb/i.test(n)) return 'CIMB NIAGA';
+    if (/seabank/i.test(n)) return 'SEABANK';
+    if (/jago/i.test(n)) return 'BANK JAGO';
+    if (/blu/i.test(n)) return 'BLU BCA';
+    if (/gopay/i.test(n)) return 'GOPAY';
+    if (/ovo/i.test(n)) return 'OVO';
+    if (/dana/i.test(n)) return 'DANA';
+    if (/shopee/i.test(n)) return 'SHOPEEPAY';
+    if (/bibit/i.test(n)) return 'BIBIT';
+    if (/rdn|sekuritas|stockbit|ajaib|ipot|mirae/i.test(n)) return 'RDN';
+    if (/tunai|cash|dompet/i.test(n)) return 'TUNAI';
+    return (accountName.trim().slice(0, 12) || 'DOMPET').toUpperCase();
+  };
+
+  if (customFinish && customFinish !== 'auto') {
+    const preset = LUXURY_CARD_FINISHES.find((f) => f.id === customFinish);
+    if (preset) {
+      return {
+        gradient: preset.gradient,
+        brandLabel: inferBrandLabel(),
+        groupLabel: groupToDisplayLabel(templateGroup, isInvestment),
+        maskedDigits,
+        chipTone: preset.chipTone,
+        accentLine: preset.accentLine,
+        tierLabel: preset.tierLabel,
+        pattern: preset.pattern,
+        isLight: preset.isLight,
+      };
+    }
+  }
 
   if (/bca/i.test(n)) {
     return {
-      gradient: 'from-[#0F4C97] via-[#1363DF] to-[#082A5C]',
+      gradient: 'from-[#0D3B7A] via-[#1354B2] to-[#072047]',
       brandLabel: 'BCA',
-      groupLabel: 'Rekening Bank',
+      groupLabel: templateGroup ? groupToDisplayLabel(templateGroup) : 'Rekening Bank',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-sky-200/25',
+      tierLabel: 'PRIORITAS',
+      pattern: 'waves',
     };
   }
   if (/mandiri/i.test(n)) {
     return {
-      gradient: 'from-[#0A2540] via-[#123D6E] to-[#1D4E89]',
+      gradient: 'from-[#091E3A] via-[#123866] to-[#1A477C]',
       brandLabel: 'MANDIRI',
-      groupLabel: 'Rekening Bank',
+      groupLabel: templateGroup ? groupToDisplayLabel(templateGroup) : 'Rekening Bank',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-amber-200/25',
+      tierLabel: 'SIGNATURE',
+      pattern: 'arcs',
     };
   }
   if (/bni\s*valas/i.test(n)) {
     return {
-      gradient: 'from-[#0F3D3E] via-[#135D5E] to-[#0A2324]',
+      gradient: 'from-[#0B3536] via-[#115052] to-[#071D1E]',
       brandLabel: 'BNI VALAS',
       groupLabel: 'Investasi & Valas',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-amber-200/25',
+      tierLabel: 'GLOBAL FX',
+      pattern: 'mesh',
     };
   }
   if (/bni/i.test(n)) {
     return {
-      gradient: 'from-[#0E5E6F] via-[#12798F] to-[#083B47]',
+      gradient: 'from-[#0B4B59] via-[#116A7D] to-[#072F38]',
       brandLabel: 'BNI',
-      groupLabel: 'Rekening Bank',
+      groupLabel: templateGroup ? groupToDisplayLabel(templateGroup) : 'Rekening Bank',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-teal-200/25',
+      tierLabel: 'EMERALD',
+      pattern: 'rings',
+    };
+  }
+  if (/bri/i.test(n)) {
+    return {
+      gradient: 'from-[#0A3264] via-[#124B91] to-[#072245]',
+      brandLabel: 'BRI',
+      groupLabel: templateGroup ? groupToDisplayLabel(templateGroup) : 'Rekening Bank',
+      maskedDigits,
+      chipTone: 'gold',
+      accentLine: 'border-blue-200/25',
+      tierLabel: 'PRIVATE',
+      pattern: 'prism',
     };
   }
   if (/seabank/i.test(n)) {
     return {
-      gradient: 'from-[#E85D04] via-[#F48C06] to-[#D00000]',
+      gradient: 'from-[#B84306] via-[#D96B08] to-[#7D2206]',
       brandLabel: 'SEABANK',
       groupLabel: 'Bank Digital',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-amber-100/25',
+      tierLabel: 'DIGITAL',
+      pattern: 'mesh',
     };
   }
   if (/jago/i.test(n)) {
     return {
-      gradient: 'from-[#5A189A] via-[#7B2CBF] to-[#3C096C]',
-      brandLabel: 'JAGO',
+      gradient: 'from-[#3E136B] via-[#591E96] to-[#240942]',
+      brandLabel: 'BANK JAGO',
       groupLabel: 'Bank Digital',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-amber-200/25',
+      tierLabel: 'POCKET',
+      pattern: 'rings',
     };
   }
   if (/gopay/i.test(n)) {
     return {
-      gradient: 'from-[#0284C7] via-[#0EA5E9] to-[#0369A1]',
+      gradient: 'from-[#035E8C] via-[#0A7EB8] to-[#023D5E]',
       brandLabel: 'GOPAY',
       groupLabel: 'E-Wallet',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-sky-200/25',
+      tierLabel: 'WALLET',
+      pattern: 'waves',
     };
   }
   if (/ovo/i.test(n)) {
     return {
-      gradient: 'from-[#4338CA] via-[#6D28D9] to-[#312E81]',
+      gradient: 'from-[#33288F] via-[#4C2CA8] to-[#211B5E]',
       brandLabel: 'OVO',
       groupLabel: 'E-Wallet',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-indigo-200/25',
+      tierLabel: 'WALLET',
+      pattern: 'prism',
     };
   }
   if (/dana/i.test(n)) {
     return {
-      gradient: 'from-[#1D4ED8] via-[#2563EB] to-[#1E40AF]',
+      gradient: 'from-[#163EA8] via-[#1E53D6] to-[#112B75]',
       brandLabel: 'DANA',
       groupLabel: 'E-Wallet',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-blue-200/25',
+      tierLabel: 'WALLET',
+      pattern: 'linen',
     };
   }
   if (/shopee/i.test(n)) {
     return {
-      gradient: 'from-[#DC2626] via-[#EA580C] to-[#B91C1C]',
+      gradient: 'from-[#A61C1C] via-[#C94112] to-[#7A1212]',
       brandLabel: 'SHOPEEPAY',
       groupLabel: 'E-Wallet',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-orange-200/25',
+      tierLabel: 'WALLET',
+      pattern: 'mesh',
     };
   }
   if (/bibit/i.test(n)) {
     return {
-      gradient: 'from-[#047857] via-[#059669] to-[#064E3B]',
+      gradient: 'from-[#055C43] via-[#077A59] to-[#043B2B]',
       brandLabel: 'BIBIT',
       groupLabel: 'Investasi',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-emerald-200/25',
+      tierLabel: 'PORTFOLIO',
+      pattern: 'rings',
     };
   }
   if (/rdn|sekuritas|stockbit|ajaib|ipot|mirae/i.test(n)) {
     return {
-      gradient: 'from-[#1E293B] via-[#334155] to-[#0F172A]',
+      gradient: 'from-[#18212F] via-[#263347] to-[#0E141D]',
       brandLabel: 'RDN',
       groupLabel: 'Pasar Modal',
       maskedDigits,
       chipTone: 'gold',
+      accentLine: 'border-slate-200/20',
+      tierLabel: 'SECURITIES',
+      pattern: 'prism',
     };
   }
   if (/tunai|cash|dompet/i.test(n)) {
     return {
-      gradient: 'from-[#334155] via-[#475569] to-[#1E293B]',
+      gradient: 'from-[#F4F5F8] via-[#E6E9F0] to-[#D6DBE5]',
       brandLabel: 'TUNAI',
       groupLabel: 'Kas Tunai',
       maskedDigits,
       chipTone: 'silver',
+      accentLine: 'border-black/[0.08]',
+      tierLabel: 'RESERVE',
+      pattern: 'linen',
+      isLight: true,
     };
   }
 
   return {
     gradient: isInvestment
-      ? 'from-[#1E1B4B] via-[#312E81] to-[#111827]'
-      : 'from-[#1F2937] via-[#374151] to-[#111827]',
-    brandLabel: accountName.slice(0, 8).toUpperCase(),
-    groupLabel: isInvestment ? 'Investasi' : 'Akun Keuangan',
+      ? 'from-[#17171B] via-[#242038] to-[#0D0D12]'
+      : 'from-[#17171B] via-[#23252C] to-[#0C0C0F]',
+    brandLabel: inferBrandLabel(),
+    groupLabel: groupToDisplayLabel(templateGroup, isInvestment),
     maskedDigits,
-    chipTone: isInvestment ? 'gold' : 'silver',
+    chipTone: 'gold',
+    accentLine: 'border-amber-200/25',
+    tierLabel: isInvestment ? 'WEALTH' : 'PRIVATE',
+    pattern: isInvestment ? 'rings' : 'arcs',
   };
 }
 

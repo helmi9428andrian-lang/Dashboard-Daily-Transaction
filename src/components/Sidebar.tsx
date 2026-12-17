@@ -172,10 +172,10 @@ export const UserAccountMenu: React.FC<UserAccountMenuProps> = ({
           setProfileErr('');
         }}
         aria-label="Buka profil dan pusat data"
-        className="inline-flex items-center gap-2 p-1 pr-2.5 rounded-xl bg-white dark:bg-[#121215] border border-black/[0.07] dark:border-white/[0.1] hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        className="inline-flex items-center gap-2 p-1 pr-3 rounded-full bg-white dark:bg-[#121215] border border-black/[0.05] dark:border-white/[0.08] hover:bg-neutral-50 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
       >
         <div
-          className="w-6 h-6 rounded-lg text-white text-[10px] font-extrabold flex items-center justify-center shrink-0"
+          className="w-6.5 h-6.5 rounded-full text-white text-[10px] font-extrabold flex items-center justify-center shrink-0"
           style={{ backgroundColor: profile.color || PROFILE_COLORS[0] }}
         >
           {initials}
@@ -605,7 +605,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={WORTHFUL_SPRING}
-      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-20px)] max-w-[560px] rounded-[24px] sm:rounded-[26px] bg-white/88 dark:bg-[#16161B]/88 backdrop-blur-2xl border border-black/[0.09] dark:border-white/[0.12] shadow-[0_14px_38px_-10px_rgba(0,0,0,0.22)] dark:shadow-[0_18px_46px_-8px_rgba(0,0,0,0.75)] px-1.5 sm:px-2.5 py-1.5 grid grid-cols-6 items-center gap-0.5 sm:gap-1"
+      className="fixed bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-20px)] max-w-[560px] rounded-full bg-white/90 dark:bg-[#16161B]/90 backdrop-blur-2xl border border-black/[0.06] dark:border-white/[0.1] shadow-[0_16px_42px_-12px_rgba(0,0,0,0.2)] dark:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.78)] px-2 sm:px-3 py-1.5 grid grid-cols-6 items-center gap-0.5 sm:gap-1"
     >
       {dockSlots.map((item, idx) => {
         if (!item) {
@@ -619,7 +619,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 onClick={onAddTransaction}
                 aria-label="Catat transaksi baru"
                 title="Catat Transaksi"
-                className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-md flex items-center justify-center cursor-pointer"
+                className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 shadow-md flex items-center justify-center cursor-pointer"
               >
                 <Plus className="w-5 h-5" />
               </motion.button>
@@ -639,7 +639,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             whileTap={{ scale: 0.93 }}
             transition={WORTHFUL_SPRING}
             onClick={() => onSelect(item.id)}
-            className={`relative min-h-[46px] sm:min-h-[50px] flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-[18px] transition-colors cursor-pointer ${
+            className={`relative min-h-[46px] sm:min-h-[50px] flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-full transition-colors cursor-pointer ${
               isActive
                 ? 'text-neutral-950 dark:text-white font-bold'
                 : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
@@ -649,7 +649,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <motion.span
                 layoutId="worthful-floating-dock-pill"
                 transition={WORTHFUL_SPRING}
-                className="absolute inset-0 rounded-[18px] bg-neutral-950/[0.07] dark:bg-white/[0.12]"
+                className="absolute inset-0 rounded-full bg-neutral-950/[0.07] dark:bg-white/[0.12]"
               />
             )}
             <div className="relative z-10">

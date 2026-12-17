@@ -10,6 +10,7 @@ import { WORTHFUL_SHEET_SPRING, WORTHFUL_SPRING } from './WorthfulPrimitives';
 interface EBillModalProps {
   open: boolean;
   editingBill: EBill | null;
+  initialDueDate?: string | null;
   accountTemplates: AccountTemplateItem[];
   onSave: (billData: Omit<EBill, 'id'>, editId: string | null) => void;
   onClose: () => void;
@@ -53,6 +54,7 @@ const REMIND_OPTIONS = [
 export const EBillModal: React.FC<EBillModalProps> = ({
   open,
   editingBill,
+  initialDueDate,
   accountTemplates,
   onSave,
   onClose,
@@ -88,13 +90,13 @@ export const EBillModal: React.FC<EBillModalProps> = ({
       setTitle('');
       setCategory('Tagihan & Utilitas');
       setAmountStr('');
-      setDueDate(todayISO());
+      setDueDate(initialDueDate || todayISO());
       setFrequency('monthly');
       setRemindDaysBefore(3);
       setAccount(accountNames[0] || '');
       setNote('');
     }
-  }, [open, editingBill, accountNames]);
+  }, [open, editingBill, initialDueDate, accountNames]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,11 +151,11 @@ export const EBillModal: React.FC<EBillModalProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 18, scale: 0.97 }}
             transition={WORTHFUL_SHEET_SPRING}
-            className="relative z-10 w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[26px] sm:rounded-[26px] bg-white dark:bg-[#16161B] border border-black/[0.08] dark:border-white/[0.1] shadow-2xl p-5 sm:p-6"
+            className="relative z-10 w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-[32px] sm:rounded-[32px] bg-white dark:bg-[#16161B] border border-black/[0.06] dark:border-white/[0.08] shadow-2xl p-5 sm:p-6"
           >
-            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-black/[0.06] dark:border-white/[0.08]">
+            <div className="flex items-center justify-between gap-3 pb-3.5 border-b border-black/[0.05] dark:border-white/[0.07]">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center">
                   <BellRing className="w-4 h-4" />
                 </div>
                 <div>
@@ -161,7 +163,7 @@ export const EBillModal: React.FC<EBillModalProps> = ({
                     {editingBill ? 'Edit Tagihan E-Bill' : 'Tambah Pengingat Tagihan'}
                   </h2>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                    Pantau jatuh tempo tagihan rutin maupun cicilan
+                    Otomatis tampil di kalender sesuai tanggal jatuh tempo
                   </p>
                 </div>
               </div>
@@ -169,7 +171,7 @@ export const EBillModal: React.FC<EBillModalProps> = ({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup modal tagihan"
-                className="p-1.5 rounded-xl text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors"
+                className="p-2 rounded-full text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -190,7 +192,7 @@ export const EBillModal: React.FC<EBillModalProps> = ({
                           setTitle(preset.title);
                           setCategory(preset.category);
                         }}
-                        className={`px-2.5 py-1 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
                           title === preset.title
                             ? 'bg-neutral-950 dark:bg-white text-white dark:text-neutral-950'
                             : 'bg-neutral-100 dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/80 dark:hover:bg-white/[0.1]'
@@ -355,13 +357,13 @@ export const EBillModal: React.FC<EBillModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold rounded-full border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold rounded-xl bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
+                  className="px-5 py-2 text-xs font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
                 >
                   {editingBill ? 'Simpan Perubahan' : 'Simpan Pengingat'}
                 </button>

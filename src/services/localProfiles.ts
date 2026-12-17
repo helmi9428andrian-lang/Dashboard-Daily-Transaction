@@ -6,6 +6,7 @@ import type {
   BillStatus,
   EBill,
   KursMap,
+  LuxuryCardFinish,
   Transaction,
   TransactionType,
   UserProfile,
@@ -30,6 +31,21 @@ const LEGACY_TX_KEY = 'artha_transactions_v2';
 
 const VALID_GROUPS: AccountGroup[] = ['Bank', 'E-Wallet', 'Tunai', 'Investasi', 'Lainnya'];
 const VALID_FREQUENCIES: BillFrequency[] = ['monthly', 'weekly', 'yearly', 'once'];
+const VALID_CARD_FINISHES: LuxuryCardFinish[] = [
+  'auto',
+  'obsidian-gold',
+  'emerald-vault',
+  'midnight-sapphire',
+  'champagne-bronze',
+  'burgundy-velvet',
+  'titanium-slate',
+  'pearl-platinum',
+  'rose-quartz',
+  'royal-amethyst',
+  'sunset-copper',
+  'jade-mist',
+  'arctic-cobalt',
+];
 
 function safeReadJson<T>(key: string, fallback: T): T {
   try {
@@ -137,7 +153,28 @@ export function sanitizeConfig(cfg: Partial<AppConfig>): AppConfig {
             const name = String(item?.name || '').trim().slice(0, 80);
             const rawGroup = String(item?.group || 'Bank') as AccountGroup;
             const group: AccountGroup = VALID_GROUPS.includes(rawGroup) ? rawGroup : 'Lainnya';
-            return { name, group };
+            const rawFinish = String(item?.cardFinish || 'auto') as LuxuryCardFinish;
+            const cardFinish: LuxuryCardFinish | undefined =
+              item?.cardFinish && VALID_CARD_FINISHES.includes(rawFinish)
+                ? rawFinish
+                : undefined;
+            const cleanLast4 = String(item?.last4 || '')
+              .replace(/\D/g, '')
+              .slice(0, 4);
+            const rawInit = Number(item?.initialBalance);
+            const initialBalance =
+              Number.isFinite(rawInit) && rawInit > 0
+                ? Math.min(100_000_000_000_000, Math.round(rawInit))
+                : undefined;
+            const customCard = item?.customCard === true ? true : undefined;
+            const createdAt = item?.createdAt ? String(item.createdAt).slice(0, 40) : undefined;
+            const out: AccountTemplateItem = { name, group };
+            if (cardFinish && cardFinish !== 'auto') out.cardFinish = cardFinish;
+            if (cleanLast4.length === 4) out.last4 = cleanLast4;
+            if (initialBalance) out.initialBalance = initialBalance;
+            if (customCard) out.customCard = true;
+            if (createdAt) out.createdAt = createdAt;
+            return out;
           })
           .filter((item) => item.name.length > 0)
           .slice(0, 60)
