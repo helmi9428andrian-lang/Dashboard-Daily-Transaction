@@ -1,14 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import {
-  ChevronDown,
-  ChevronRight,
-  Pencil,
-  Search,
-  Trash2,
-} from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ChevronRight, Pencil, Search, Trash2, X } from 'lucide-react';
 import type { DaySummary, Transaction } from '../types/finance';
-import { formatDateLabel, formatRp } from '../utils/format';
+import {
+  formatCompactRp,
+  formatDateLabel,
+  formatRp,
+  formatSignedRp,
+} from '../utils/format';
 import { getWorthfulCategoryMeta, WORTHFUL_SPRING } from './WorthfulPrimitives';
 
 interface DailyLedgerProps {
@@ -21,6 +20,7 @@ interface DailyLedgerProps {
 }
 
 type GroupViewMode = 'date' | 'category';
+type TypeFilter = 'all' | 'income' | 'expense';
 
 interface CategoryBucket {
   key: string;
@@ -31,6 +31,108 @@ interface CategoryBucket {
   sharePct: number;
 }
 
+const INITIAL_LIMIT = 10;
+const LOAD_MORE_STEP = 20;
+
+const TYPE_OPTIONS: readonly [TypeFilter, string][] = [
+  ['all', 'Semua'],
+  ['income', 'Masuk'],
+  ['expense', 'Keluar'],
+];
+
+const GROUP_OPTIONS: readonly [GroupViewMode, string][] = [
+  ['date', 'Tanggal'],
+  ['category', 'Kategori'],
+];
+
+interface LedgerTxRowProps {
+  tx: Transaction;
+  primary: string;
+  primarySuffix?: string;
+  secondary?: string;
+  showIcon?: boolean;
+  onEdit: (tx: Transaction) => void;
+  onDelete: (tx: Transaction) => void;
+}
+
+const LedgerTxRow: React.FC<LedgerTxRowProps> = ({
+  tx,
+  primary,
+  primarySuffix,
+  secondary,
+  showIcon = true,
+  onEdit,
+  onDelete,
+}) => {
+  const { Icon, box } = getWorthfulCategoryMeta(tx.category, tx.type);
+
+  return (
+    <div className="group flex items-center gap-1 py-1 sm:py-1.5">
+      <button
+        type="button"
+        onClick={() => onEdit(tx)}
+        className="flex-1 min-w-0 flex items-center justify-between gap-2.5 px-1.5 py-1 -mx-1.5 rounded-xl text-left hover:bg-neutral-50 dark:hover:bg-white/[0.03] transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          {showIcon && (
+            <div
+              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 ${box}`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+              {primary}
+              {primarySuffix && (
+                <span className="font-normal text-neutral-400 dark:text-neutral-500">
+                  {' '}
+                  · {primarySuffix}
+                </span>
+              )}
+            </div>
+            {secondary && (
+              <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                {secondary}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <span
+          className={`font-mono-num tabular-nums text-xs font-bold shrink-0 ${
+            tx.type === 1
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-rose-600 dark:text-rose-400'
+          }`}
+        >
+          {tx.type === 1 ? '+' : '−'}
+          {formatRp(tx.amount)}
+        </span>
+      </button>
+
+      <div className="flex items-center shrink-0">
+        <button
+          type="button"
+          onClick={() => onEdit(tx)}
+          aria-label="Edit transaksi"
+          className="hidden sm:inline-flex p-1.5 rounded-full text-neutral-400 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/10 transition-all cursor-pointer"
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(tx)}
+          aria-label="Hapus transaksi"
+          className="p-1.5 rounded-full text-neutral-300 dark:text-neutral-600 sm:text-neutral-400 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus:opacity-100 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-all cursor-pointer"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const DailyLedger: React.FC<DailyLedgerProps> = ({
   days,
   expandedDays,
@@ -40,10 +142,14 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
   highlightedDay,
 }) => {
   const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [groupMode, setGroupMode] = useState<GroupViewMode>('date');
   const [expandedCats, setExpandedCats] = useState<Record<string, boolean>>({});
-  const [limit, setLimit] = useState(40);
+  const [limit, setLimit] = useState(INITIAL_LIMIT);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const isSearchVisible = searchOpen || search.length > 0;
 
   const filteredDays = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -83,7 +189,10 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
   }, [days, search, typeFilter]);
 
   const categoryBuckets = useMemo<CategoryBucket[]>(() => {
-    const map = new Map<string, { category: string; type: number; total: number; tx: Transaction[] }>();
+    const map = new Map<
+      string,
+      { category: string; type: number; total: number; tx: Transaction[] }
+    >();
     let grandTotalExpense = 0;
     let grandTotalIncome = 0;
 
@@ -91,7 +200,12 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
       for (const tx of day.tx) {
         const cat = tx.category || 'Tanpa kategori';
         const key = `${tx.type}|${cat}`;
-        const cur = map.get(key) || { category: cat, type: tx.type, total: 0, tx: [] };
+        const cur = map.get(key) || {
+          category: cat,
+          type: tx.type,
+          total: 0,
+          tx: [],
+        };
         cur.total += tx.amount;
         cur.tx.push(tx);
         map.set(key, cur);
@@ -110,7 +224,9 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
           type: v.type,
           total: v.total,
           tx: [...v.tx].sort((a, b) =>
-            `${b.date}${b.time || '00:00'}`.localeCompare(`${a.date}${a.time || '00:00'}`)
+            `${b.date}${b.time || '00:00'}`.localeCompare(
+              `${a.date}${a.time || '00:00'}`
+            )
           ),
           sharePct,
         };
@@ -118,121 +234,196 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
       .sort((a, b) => b.total - a.total);
   }, [filteredDays]);
 
-  const visibleDays = filteredDays.slice(0, limit);
+  const effectiveLimit = useMemo(() => {
+    if (!highlightedDay) return limit;
+    const idx = filteredDays.findIndex((d) => d.d === highlightedDay);
+    return idx >= limit ? idx + 1 : limit;
+  }, [filteredDays, highlightedDay, limit]);
+
+  const visibleDays = filteredDays.slice(0, effectiveLimit);
+  const remainingDays = filteredDays.length - effectiveLimit;
+  const countLabel =
+    groupMode === 'date'
+      ? `${filteredDays.length} hari`
+      : `${categoryBuckets.length} kategori`;
+
+  const handleToggleSearch = () => {
+    if (isSearchVisible) {
+      setSearch('');
+      setSearchOpen(false);
+      setLimit(INITIAL_LIMIT);
+    } else {
+      setSearchOpen(true);
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+  };
 
   return (
     <motion.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={WORTHFUL_SPRING}
-      className="bento-card p-5 sm:p-6"
+      className="bento-card rounded-[24px]! sm:rounded-[28px]! p-4 sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-black/[0.06] dark:border-white/[0.07]">
-        <div>
-          <h2 className="text-base font-extrabold tracking-tight text-neutral-950 dark:text-white">
-            {groupMode === 'date' ? 'Buku Kas Harian' : 'Daftar Transaksi per Kategori'}
-          </h2>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 font-mono-num tabular-nums">
-            {groupMode === 'date'
-              ? `${filteredDays.length} hari aktif · Klik tanggal untuk membuka rincian`
-              : `${categoryBuckets.length} kategori · Klik kategori untuk membuka rincian transaksi`}
-          </p>
+      {/* Compact header */}
+      <div className="pb-3 border-b border-black/[0.05] dark:border-white/[0.06]">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-2.5">
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <h2 className="text-[15px] sm:text-base font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
+              Buku Kas Harian
+            </h2>
+            <span className="text-xs font-mono-num tabular-nums text-neutral-400 dark:text-neutral-500 shrink-0">
+              · {countLabel}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleToggleSearch}
+            aria-expanded={isSearchVisible}
+            aria-controls="daily-ledger-search"
+            aria-label={isSearchVisible ? 'Tutup pencarian' : 'Cari transaksi'}
+            className={`md:order-3 shrink-0 w-8 h-8 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer ${
+              isSearchVisible
+                ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
+                : 'bg-neutral-100/90 dark:bg-white/[0.06] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/75 dark:hover:bg-white/[0.11]'
+            }`}
+          >
+            {isSearchVisible ? (
+              <X className="w-3.5 h-3.5" />
+            ) : (
+              <Search className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          <div className="w-full md:w-auto md:order-2 md:ml-auto flex items-center justify-between md:justify-end gap-1.5 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <div className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
+              {TYPE_OPTIONS.map(([k, lbl]) => {
+                const act = typeFilter === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setTypeFilter(k);
+                      setLimit(INITIAL_LIMIT);
+                    }}
+                    className={`relative px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      act
+                        ? 'text-neutral-950 dark:text-white'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {act && (
+                      <motion.span
+                        layoutId="worthful-ledger-type-pill"
+                        transition={WORTHFUL_SPRING}
+                        className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{lbl}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="inline-flex p-0.5 rounded-full bg-neutral-100/90 dark:bg-white/[0.05] shrink-0">
+              {GROUP_OPTIONS.map(([k, lbl]) => {
+                const act = groupMode === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setGroupMode(k)}
+                    className={`relative px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      act
+                        ? 'text-neutral-950 dark:text-white'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {act && (
+                      <motion.span
+                        layoutId="worthful-ledger-group-pill"
+                        transition={WORTHFUL_SPRING}
+                        className="absolute inset-0 rounded-full bg-white dark:bg-[#232328] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{lbl}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari kategori, akun, catatan…"
-              className="pl-8 pr-3 py-1.5 text-xs bg-neutral-100/80 dark:bg-white/[0.05] border border-black/[0.05] dark:border-white/[0.08] rounded-xl text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900 dark:focus:ring-white w-48 sm:w-52"
-            />
-          </div>
-
-          {/* Group by Date vs Category toggle */}
-          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
-            {(
-              [
-                ['date', 'Tanggal'],
-                ['category', 'Kategori'],
-              ] as const
-            ).map(([k, lbl]) => {
-              const act = groupMode === k;
-              return (
+        <AnimatePresence initial={false}>
+          {isSearchVisible && (
+            <motion.div
+              id="daily-ledger-search"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
+              className="mt-2.5 relative"
+            >
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setLimit(INITIAL_LIMIT);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setSearch('');
+                    setSearchOpen(false);
+                    setLimit(INITIAL_LIMIT);
+                  }
+                }}
+                placeholder="Cari kategori, akun, atau catatan…"
+                className="w-full pl-9 pr-9 py-2 text-xs bg-neutral-100/85 dark:bg-white/[0.05] rounded-full text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 dark:focus:ring-white/25"
+              />
+              {search.length > 0 && (
                 <button
-                  key={k}
                   type="button"
-                  onClick={() => setGroupMode(k)}
-                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    act
-                      ? 'text-neutral-950 dark:text-white'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                  }`}
+                  onClick={() => {
+                    setSearch('');
+                    setLimit(INITIAL_LIMIT);
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Hapus kata kunci"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-neutral-400 hover:text-neutral-800 dark:hover:text-white transition-colors cursor-pointer"
                 >
-                  {act && (
-                    <motion.span
-                      layoutId="worthful-ledger-group-pill"
-                      transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{lbl}</span>
+                  <X className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="inline-flex p-1 rounded-xl bg-neutral-100/90 dark:bg-white/[0.05]">
-            {(
-              [
-                ['all', 'Semua'],
-                ['income', 'Masuk'],
-                ['expense', 'Keluar'],
-              ] as const
-            ).map(([k, lbl]) => {
-              const act = typeFilter === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setTypeFilter(k)}
-                  className={`relative px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-                    act
-                      ? 'text-neutral-950 dark:text-white'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                  }`}
-                >
-                  {act && (
-                    <motion.span
-                      layoutId="worthful-ledger-type-pill"
-                      transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-lg bg-white dark:bg-[#232328] shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{lbl}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
+      {/* Ledger list */}
       {filteredDays.length === 0 ? (
-        <div className="py-12 text-center text-sm text-neutral-500 dark:text-neutral-400">
-          Tidak ada transaksi yang sesuai filter pada periode ini.
+        <div className="py-10 text-center text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">
+          Tidak ada transaksi pada filter ini.
         </div>
       ) : groupMode === 'category' ? (
-        <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06] pt-1">
+        <div className="divide-y divide-black/[0.045] dark:divide-white/[0.055] pt-0.5">
           {categoryBuckets.map((bucket) => {
             const isOpen = !!expandedCats[bucket.key];
             const { Icon, box, tint } = getWorthfulCategoryMeta(
               bucket.category,
               bucket.type
             );
+            const pctText =
+              bucket.sharePct < 10 && bucket.sharePct > 0
+                ? bucket.sharePct.toFixed(1).replace('.', ',')
+                : String(Math.round(bucket.sharePct));
+
             return (
-              <div key={bucket.key} className="py-1">
+              <div key={bucket.key}>
                 <button
                   type="button"
                   aria-expanded={isOpen}
@@ -242,28 +433,35 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
                       [bucket.key]: !prev[bucket.key],
                     }))
                   }
-                  className={`w-full py-3 px-2.5 sm:px-3 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors ${
+                  className={`w-full py-2.5 px-2 sm:px-2.5 my-0.5 rounded-2xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
                     isOpen
-                      ? 'bg-neutral-100/90 dark:bg-white/[0.07]'
-                      : 'hover:bg-neutral-50 dark:hover:bg-white/[0.03]'
+                      ? 'bg-neutral-100/85 dark:bg-white/[0.065]'
+                      : 'hover:bg-neutral-50/90 dark:hover:bg-white/[0.03]'
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                        isOpen
+                          ? 'rotate-90 text-neutral-900 dark:text-white'
+                          : 'text-neutral-400'
+                      }`}
+                    />
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${box}`}
+                      className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 ${box}`}
                     >
-                      <Icon className="w-4 h-4" />
+                      <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-bold text-neutral-950 dark:text-white truncate">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-[13px] sm:text-sm font-bold text-neutral-950 dark:text-white truncate">
                           {bucket.category}
                         </span>
-                        <span className="text-[11px] text-neutral-500 dark:text-neutral-400 font-mono-num tabular-nums shrink-0">
-                          · {bucket.tx.length} tx · {bucket.sharePct.toFixed(1).replace('.', ',')}%
+                        <span className="text-[11px] font-mono-num tabular-nums text-neutral-400 dark:text-neutral-500 shrink-0">
+                          · {bucket.tx.length} · {pctText}%
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 w-full max-w-[260px] rounded-full bg-neutral-200/70 dark:bg-white/[0.08] overflow-hidden">
+                      <div className="mt-1 h-1 w-full max-w-[140px] sm:max-w-[200px] rounded-full bg-neutral-200/70 dark:bg-white/[0.08] overflow-hidden">
                         <div
                           className="h-full rounded-full"
                           style={{
@@ -275,85 +473,45 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span
-                      className={`font-mono-num tabular-nums text-xs sm:text-sm font-extrabold ${
-                        bucket.type === 1
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {bucket.type === 1 ? '+' : '−'}
-                      {formatRp(bucket.total)}
-                    </span>
-                    {isOpen ? (
-                      <ChevronDown className="w-4 h-4 text-neutral-900 dark:text-white" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-neutral-400" />
-                    )}
-                  </div>
+                  <span
+                    className={`font-mono-num tabular-nums text-xs sm:text-[13px] font-bold shrink-0 ${
+                      bucket.type === 1
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {bucket.type === 1 ? '+' : '−'}
+                    {formatRp(bucket.total)}
+                  </span>
                 </button>
 
                 <AnimatePresence initial={false}>
                   {isOpen && (
                     <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="pl-9 sm:pl-11 pr-1 pb-2 divide-y divide-black/[0.04] dark:divide-white/[0.05]"
                     >
-                      <div className="pl-4 sm:pl-12 pr-2 py-2 space-y-1.5">
-                        {bucket.tx.map((tx) => {
-                          const headline =
-                            tx.subcategory?.trim() || tx.note?.trim() || tx.category;
-                          return (
-                            <div
-                              key={tx.id}
-                              className="py-2.5 px-3 rounded-2xl bg-neutral-50/90 dark:bg-white/[0.03] hover:bg-neutral-100/90 dark:hover:bg-white/[0.06] flex items-center justify-between gap-3 transition-colors"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-neutral-950 dark:text-white truncate">
-                                  {headline}
-                                </div>
-                                <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                                  {formatDateLabel(tx.date)} · {tx.account}
-                                  {tx.note && tx.note !== headline ? ` · ${tx.note}` : ''}
-                                </div>
-                              </div>
-
-                              <div className="flex items-center gap-1.5 shrink-0">
-                                <span
-                                  className={`font-mono-num tabular-nums text-xs font-bold mr-1 ${
-                                    tx.type === 1
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : 'text-rose-600 dark:text-rose-400'
-                                  }`}
-                                >
-                                  {tx.type === 1 ? '+' : '−'}
-                                  {formatRp(tx.amount)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onEdit(tx)}
-                                  aria-label="Edit transaksi"
-                                  className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onDelete(tx)}
-                                  aria-label="Hapus transaksi"
-                                  className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {bucket.tx.map((tx) => {
+                        const headline =
+                          tx.subcategory?.trim() || tx.note?.trim() || tx.category;
+                        const detail = `${formatDateLabel(tx.date)} · ${tx.account}${
+                          tx.note && tx.note !== headline ? ` · ${tx.note}` : ''
+                        }`;
+                        return (
+                          <LedgerTxRow
+                            key={tx.id}
+                            tx={tx}
+                            primary={headline}
+                            secondary={detail}
+                            showIcon={false}
+                            onEdit={onEdit}
+                            onDelete={onDelete}
+                          />
+                        );
+                      })}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -362,11 +520,12 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
           })}
         </div>
       ) : (
-        <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
+        <div className="divide-y divide-black/[0.045] dark:divide-white/[0.055] pt-0.5">
           {visibleDays.map((day) => {
             const isOpen = !!expandedDays[day.d];
             const net = day.i - day.e;
             const isHighlighted = highlightedDay === day.d;
+            const hasBoth = day.i > 0 && day.e > 0;
 
             return (
               <div key={day.d} id={`day-row-${day.d}`}>
@@ -374,41 +533,42 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => onToggleDay(day.d)}
-                  className={`w-full py-3.5 px-2 sm:px-3 flex flex-wrap items-center justify-between gap-3 text-left transition-colors rounded-2xl my-0.5 ${
+                  className={`w-full py-2.5 sm:py-3 px-2 sm:px-2.5 my-0.5 rounded-2xl flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
                     isOpen || isHighlighted
-                      ? 'bg-neutral-100/90 dark:bg-white/[0.07]'
-                      : 'hover:bg-neutral-50 dark:hover:bg-white/[0.03]'
+                      ? 'bg-neutral-100/85 dark:bg-white/[0.065]'
+                      : 'hover:bg-neutral-50/90 dark:hover:bg-white/[0.03]'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {isOpen ? (
-                      <ChevronDown className="w-4 h-4 text-neutral-900 dark:text-white shrink-0" />
-                    ) : (
-                      <ChevronRight className="w-4 h-4 text-neutral-400 shrink-0" />
-                    )}
-                    <div>
-                      <span className="text-sm font-bold text-neutral-950 dark:text-white">
-                        {formatDateLabel(day.d)}
-                      </span>
-                      <span className="text-xs text-neutral-500 dark:text-neutral-400 ml-2 font-mono-num tabular-nums">
-                        · {day.n} transaksi
-                      </span>
-                    </div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ChevronRight
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                        isOpen
+                          ? 'rotate-90 text-neutral-900 dark:text-white'
+                          : 'text-neutral-400'
+                      }`}
+                    />
+                    <span className="text-[13px] sm:text-sm font-bold text-neutral-950 dark:text-white truncate">
+                      {formatDateLabel(day.d)}
+                    </span>
+                    <span className="text-[11px] font-mono-num tabular-nums text-neutral-400 dark:text-neutral-500 shrink-0">
+                      · {day.n}
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-xs font-mono-num tabular-nums ml-auto">
-                    {day.i > 0 && (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                        +{formatRp(day.i)}
-                      </span>
-                    )}
-                    {day.e > 0 && (
-                      <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                        −{formatRp(day.e)}
+                  <div className="flex items-center gap-3 shrink-0 font-mono-num tabular-nums">
+                    {hasBoth && (
+                      <span className="hidden sm:inline text-[11px] text-neutral-400 dark:text-neutral-500">
+                        <span className="text-emerald-600/85 dark:text-emerald-400/85">
+                          +{formatCompactRp(day.i)}
+                        </span>
+                        {' · '}
+                        <span className="text-rose-600/85 dark:text-rose-400/85">
+                          −{formatCompactRp(day.e)}
+                        </span>
                       </span>
                     )}
                     <span
-                      className={`font-bold min-w-[100px] text-right ${
+                      className={`text-xs sm:text-[13px] font-bold ${
                         net < 0
                           ? 'text-rose-600 dark:text-rose-400'
                           : net > 0
@@ -416,8 +576,7 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
                             : 'text-neutral-500 dark:text-neutral-400'
                       }`}
                     >
-                      {net < 0 ? '−' : net > 0 ? '+' : ''}
-                      {formatRp(Math.abs(net))}
+                      {formatSignedRp(net)}
                     </span>
                   </div>
                 </button>
@@ -425,78 +584,25 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
                 <AnimatePresence initial={false}>
                   {isOpen && (
                     <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      className="pl-6 sm:pl-8 pr-1 pb-2 divide-y divide-black/[0.04] dark:divide-white/[0.05]"
                     >
-                      <div className="pl-4 sm:pl-9 pr-2 pb-3 space-y-1.5">
-                        {[...day.tx]
-                          .sort((a, b) => (a.time < b.time ? 1 : -1))
-                          .map((tx) => {
-                            const { Icon, box } = getWorthfulCategoryMeta(tx.category, tx.type);
-                            return (
-                              <motion.div
-                                key={tx.id}
-                                layout
-                                className="group py-2.5 px-3 rounded-2xl bg-neutral-50/90 dark:bg-white/[0.03] hover:bg-neutral-100/90 dark:hover:bg-white/[0.06] flex items-center justify-between gap-3 transition-colors"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <div
-                                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${box}`}
-                                  >
-                                    <Icon className="w-4 h-4" />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <div className="text-xs sm:text-[13px] font-semibold text-neutral-950 dark:text-white truncate">
-                                      {tx.category || 'Tanpa kategori'}
-                                      {tx.subcategory && (
-                                        <span className="font-normal text-neutral-500 dark:text-neutral-400">
-                                          {' '}
-                                          · {tx.subcategory}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                                      {tx.account}
-                                      {tx.note ? ` · ${tx.note}` : ''}
-                                    </div>
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1.5 shrink-0">
-                                  <span
-                                    className={`font-mono-num tabular-nums text-xs sm:text-sm font-bold mr-1.5 ${
-                                      tx.type === 1
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-rose-600 dark:text-rose-400'
-                                    }`}
-                                  >
-                                    {tx.type === 1 ? '+' : '−'}
-                                    {formatRp(tx.amount)}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onEdit(tx)}
-                                    aria-label="Edit transaksi"
-                                    className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-white dark:hover:bg-white/10 transition-colors"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onDelete(tx)}
-                                    aria-label="Hapus transaksi"
-                                    className="p-1.5 rounded-lg text-neutral-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </motion.div>
-                            );
-                          })}
-                      </div>
+                      {[...day.tx]
+                        .sort((a, b) => (b.time || '').localeCompare(a.time || ''))
+                        .map((tx) => (
+                          <LedgerTxRow
+                            key={tx.id}
+                            tx={tx}
+                            primary={tx.category || 'Tanpa kategori'}
+                            primarySuffix={tx.subcategory || undefined}
+                            secondary={`${tx.account}${tx.note ? ` · ${tx.note}` : ''}`}
+                            onEdit={onEdit}
+                            onDelete={onDelete}
+                          />
+                        ))}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -506,14 +612,14 @@ export const DailyLedger: React.FC<DailyLedgerProps> = ({
         </div>
       )}
 
-      {groupMode === 'date' && filteredDays.length > limit && (
-        <div className="mt-4 pt-3 border-t border-black/[0.05] dark:border-white/[0.07]">
+      {groupMode === 'date' && remainingDays > 0 && (
+        <div className="mt-3 pt-2.5 border-t border-black/[0.045] dark:border-white/[0.055] flex justify-center">
           <button
             type="button"
-            onClick={() => setLimit((prev) => prev + 40)}
-            className="px-4 py-2 text-xs font-semibold rounded-xl border border-black/[0.08] dark:border-white/[0.1] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-white/[0.04] transition-colors"
+            onClick={() => setLimit(effectiveLimit + LOAD_MORE_STEP)}
+            className="px-4 py-1.5 text-xs font-semibold rounded-full bg-neutral-100/90 dark:bg-white/[0.06] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-200/75 dark:hover:bg-white/[0.11] transition-colors cursor-pointer"
           >
-            Tampilkan lebih banyak ({filteredDays.length - limit} hari lagi)
+            Tampilkan lainnya ({remainingDays} hari)
           </button>
         </div>
       )}
