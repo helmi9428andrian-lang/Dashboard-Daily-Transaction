@@ -84,60 +84,79 @@ const TRAJECTORY_POINTS: TrajectoryPoint[] = [
   { month: 'Des', x: 306, y: 20, value: 148620000, delta: '+5,3%', positive: true },
 ];
 
-interface PreviewCategory {
-  id: string;
+interface PreviewSubCategory {
   name: string;
   pct: number;
   amount: string;
-  barClass: string;
-  subs: { name: string; pct: number; amount: string }[];
+  widthClass: string;
 }
+
+interface PreviewCategory {
+  id: string;
+  name: string;
+  shortName: string;
+  pct: number;
+  amount: string;
+  barClass: string;
+  widthClass: string;
+  subs: PreviewSubCategory[];
+}
+
+const SUB_OPACITY_CLASSES = ['opacity-100', 'opacity-65', 'opacity-35'];
 
 const PREVIEW_CATEGORIES: PreviewCategory[] = [
   {
     id: 'food',
     name: 'Makanan & Minuman',
+    shortName: 'Makanan',
     pct: 38,
     amount: 'Rp 4,5 jt',
     barClass: 'bg-orange-500',
+    widthClass: 'w-[38%]',
     subs: [
-      { name: 'Makan Harian', pct: 52, amount: 'Rp 2,3 jt' },
-      { name: 'Kopi & Camilan', pct: 28, amount: 'Rp 1,3 jt' },
-      { name: 'Bahan Dapur', pct: 20, amount: 'Rp 900 rb' },
+      { name: 'Makan Harian', pct: 52, amount: 'Rp 2,3 jt', widthClass: 'w-[52%]' },
+      { name: 'Kopi & Camilan', pct: 28, amount: 'Rp 1,3 jt', widthClass: 'w-[28%]' },
+      { name: 'Bahan Dapur', pct: 20, amount: 'Rp 900 rb', widthClass: 'w-[20%]' },
     ],
   },
   {
     id: 'bills',
     name: 'Tagihan & Utilitas',
+    shortName: 'Tagihan',
     pct: 24,
     amount: 'Rp 2,8 jt',
     barClass: 'bg-amber-500',
+    widthClass: 'w-[24%]',
     subs: [
-      { name: 'Listrik PLN', pct: 48, amount: 'Rp 1,3 jt' },
-      { name: 'Internet Fiber', pct: 32, amount: 'Rp 900 rb' },
-      { name: 'Air & BPJS', pct: 20, amount: 'Rp 600 rb' },
+      { name: 'Listrik PLN', pct: 48, amount: 'Rp 1,3 jt', widthClass: 'w-[48%]' },
+      { name: 'Internet Fiber', pct: 32, amount: 'Rp 900 rb', widthClass: 'w-[32%]' },
+      { name: 'Air & BPJS', pct: 20, amount: 'Rp 600 rb', widthClass: 'w-[20%]' },
     ],
   },
   {
     id: 'invest',
     name: 'Alokasi Aset',
+    shortName: 'Aset',
     pct: 20,
     amount: 'Rp 2,4 jt',
     barClass: 'bg-emerald-500',
+    widthClass: 'w-[20%]',
     subs: [
-      { name: 'Saham IDX', pct: 65, amount: 'Rp 1,6 jt' },
-      { name: 'Valas USD', pct: 35, amount: 'Rp 800 rb' },
+      { name: 'Saham IDX', pct: 65, amount: 'Rp 1,6 jt', widthClass: 'w-[65%]' },
+      { name: 'Valas USD', pct: 35, amount: 'Rp 800 rb', widthClass: 'w-[35%]' },
     ],
   },
   {
     id: 'transport',
     name: 'Transportasi',
+    shortName: 'Transport',
     pct: 18,
     amount: 'Rp 2,1 jt',
     barClass: 'bg-sky-500',
+    widthClass: 'w-[18%]',
     subs: [
-      { name: 'BBM & Tol', pct: 60, amount: 'Rp 1,3 jt' },
-      { name: 'Parkir & Ojek', pct: 40, amount: 'Rp 800 rb' },
+      { name: 'BBM & Tol', pct: 60, amount: 'Rp 1,3 jt', widthClass: 'w-[60%]' },
+      { name: 'Parkir & Ojek', pct: 40, amount: 'Rp 800 rb', widthClass: 'w-[40%]' },
     ],
   },
 ];
@@ -284,17 +303,17 @@ const CashflowPreview: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-col justify-between gap-4 h-full">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-4 gap-y-1">
         <div>
           <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
             Total Kekayaan Bersih · {activePoint.month}
           </p>
-          <div className="mt-0.5 flex items-baseline gap-2.5">
+          <div className="mt-0.5 flex items-baseline gap-2">
             <AnimatedNumber
               value={activePoint.value}
               formatter={formatIdr}
-              className="text-2xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white"
+              className="text-xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white"
             />
             <span
               className={`text-xs font-bold font-mono-num ${
@@ -307,7 +326,20 @@ const CashflowPreview: React.FC = () => {
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-4 text-[11px] tabular-nums">
+
+        {/* Compact single-line cashflow on mobile */}
+        <p className="flex sm:hidden items-center gap-2 text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+          <span>
+            Masuk <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">24,5 jt</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Keluar <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">11,8 jt</strong>
+          </span>
+        </p>
+
+        {/* Two-column cashflow on desktop */}
+        <div className="hidden sm:flex items-center gap-4 text-[11px] tabular-nums">
           <div>
             <span className="text-neutral-500 dark:text-neutral-400 block">Masuk</span>
             <span className="font-bold text-neutral-900 dark:text-neutral-100 font-mono-num">
@@ -324,12 +356,12 @@ const CashflowPreview: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-5 items-end">
         {/* Interactive smooth trajectory chart */}
         <div className="sm:col-span-7">
           <svg
             viewBox="0 0 320 116"
-            className="w-full h-[126px] overflow-visible"
+            className="w-full h-[88px] sm:h-[126px] overflow-visible"
             role="img"
             aria-label="Grafik tren kekayaan bersih enam bulan"
           >
@@ -423,7 +455,7 @@ const CashflowPreview: React.FC = () => {
                   type="button"
                   onClick={() => setActiveMonthIdx(idx)}
                   onMouseEnter={() => setActiveMonthIdx(idx)}
-                  className={`py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`py-0.5 sm:py-1 rounded-full text-[10px] sm:text-[11px] font-semibold transition-colors cursor-pointer ${
                     selected
                       ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950'
                       : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
@@ -436,9 +468,9 @@ const CashflowPreview: React.FC = () => {
           </div>
         </div>
 
-        {/* Interactive category -> sub-category drill-down bars */}
+        {/* Interactive category -> sub-category breakdown */}
         <div className="sm:col-span-5">
-          <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center justify-between gap-2 mb-2 sm:mb-2.5">
             {activeCategory ? (
               <button
                 type="button"
@@ -446,15 +478,15 @@ const CashflowPreview: React.FC = () => {
                 className="inline-flex items-center gap-1 text-[11px] font-bold text-neutral-900 dark:text-white hover:opacity-75 transition-opacity cursor-pointer"
               >
                 <ArrowLeft className="w-3 h-3" />
-                <span className="truncate max-w-[160px]">{activeCategory.name}</span>
+                <span className="truncate max-w-[160px]">{activeCategory.shortName}</span>
               </button>
             ) : (
               <span className="text-[11px] font-bold text-neutral-700 dark:text-neutral-200">
-                Rincian Kategori
+                Kategori
               </span>
             )}
             <span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
-              {activeCategory ? 'Sub-kategori' : 'Ketuk baris'}
+              {activeCategory ? 'Sub-kategori' : 'Ketuk untuk detail'}
             </span>
           </div>
 
@@ -462,85 +494,169 @@ const CashflowPreview: React.FC = () => {
             {activeCategory ? (
               <motion.div
                 key={`sub-${activeCategory.id}`}
-                initial={{ opacity: 0, x: 10 }}
+                initial={{ opacity: 0, x: 8 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -10 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-3"
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
-                {activeCategory.subs.map((sub, i) => (
-                  <div key={sub.name}>
-                    <div className="flex items-center justify-between text-[11px] mb-1">
-                      <span className="font-semibold text-neutral-800 dark:text-neutral-200">
-                        {sub.name}
-                      </span>
-                      <span className="font-mono-num text-neutral-500 dark:text-neutral-400">
-                        {sub.amount} · {sub.pct}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-neutral-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                {/* Compact segmented bar + legend on mobile */}
+                <div className="sm:hidden space-y-2">
+                  <div className="flex h-2 rounded-full overflow-hidden gap-0.5 bg-neutral-900/[0.06] dark:bg-white/[0.08]">
+                    {activeCategory.subs.map((sub, i) => (
                       <motion.div
+                        key={sub.name}
                         initial={{ scaleX: 0 }}
-                        animate={{ scaleX: sub.pct / 100 }}
+                        animate={{ scaleX: 1 }}
                         transition={{
-                          duration: 0.45,
-                          delay: i * 0.05,
+                          duration: 0.4,
+                          delay: i * 0.04,
                           ease: [0.22, 1, 0.36, 1],
                         }}
-                        className={`h-full rounded-full origin-left ${activeCategory.barClass}`}
+                        className={`${sub.widthClass} h-full rounded-full origin-left ${activeCategory.barClass} ${SUB_OPACITY_CLASSES[i] ?? 'opacity-40'}`}
                       />
-                    </div>
+                    ))}
                   </div>
-                ))}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+                    {activeCategory.subs.map((sub, i) => (
+                      <span key={sub.name} className="inline-flex items-center gap-1.5">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeCategory.barClass} ${SUB_OPACITY_CLASSES[i] ?? 'opacity-40'}`}
+                        />
+                        <span className="font-medium text-neutral-800 dark:text-neutral-200">
+                          {sub.name}
+                        </span>
+                        <span className="font-mono-num text-neutral-500 dark:text-neutral-400">
+                          {sub.pct}%
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Stacked sub-category bars on desktop */}
+                <div className="hidden sm:block space-y-3">
+                  {activeCategory.subs.map((sub, i) => (
+                    <div key={sub.name}>
+                      <div className="flex items-center justify-between text-[11px] mb-1">
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200">
+                          {sub.name}
+                        </span>
+                        <span className="font-mono-num text-neutral-500 dark:text-neutral-400">
+                          {sub.pct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-neutral-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: sub.pct / 100 }}
+                          transition={{
+                            duration: 0.45,
+                            delay: i * 0.05,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                          className={`h-full rounded-full origin-left ${activeCategory.barClass}`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </motion.div>
             ) : (
               <motion.div
                 key="root-cats"
-                initial={{ opacity: 0, x: -10 }}
+                initial={{ opacity: 0, x: -8 }}
                 animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-2.5"
+                exit={{ opacity: 0, x: 8 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
-                {PREVIEW_CATEGORIES.map((cat, i) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCatId(cat.id)}
-                    className="group w-full text-left cursor-pointer focus-visible:outline-none"
-                  >
-                    <div className="flex items-center justify-between text-[11px] mb-1 gap-1">
-                      <span className="font-semibold text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white inline-flex items-center gap-0.5 truncate">
-                        {cat.name}
-                        <ChevronRight className="w-3 h-3 opacity-0 -translate-x-0.5 group-hover:opacity-65 group-hover:translate-x-0 transition-all shrink-0" />
-                      </span>
-                      <span className="font-mono-num text-neutral-500 dark:text-neutral-400 shrink-0">
-                        {cat.pct}%
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-neutral-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
-                      <motion.div
+                {/* Compact single segmented bar + 2x2 grid on mobile */}
+                <div className="sm:hidden space-y-2">
+                  <div className="flex h-2 rounded-full overflow-hidden gap-0.5 bg-neutral-900/[0.06] dark:bg-white/[0.08]">
+                    {PREVIEW_CATEGORIES.map((cat, i) => (
+                      <motion.button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedCatId(cat.id)}
+                        aria-label={`Lihat sub-kategori ${cat.name}`}
                         initial={{ scaleX: 0 }}
-                        animate={{ scaleX: cat.pct / 100 }}
+                        animate={{ scaleX: 1 }}
                         transition={{
-                          duration: 0.5,
-                          delay: i * 0.055,
+                          duration: 0.45,
+                          delay: i * 0.04,
                           ease: [0.22, 1, 0.36, 1],
                         }}
-                        className={`h-full rounded-full origin-left ${cat.barClass}`}
+                        className={`${cat.widthClass} h-full rounded-full origin-left cursor-pointer ${cat.barClass}`}
                       />
-                    </div>
-                  </button>
-                ))}
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    {PREVIEW_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setSelectedCatId(cat.id)}
+                        className="flex items-center justify-between gap-1.5 py-0.5 text-left text-[11px] rounded-lg active:bg-neutral-900/[0.05] dark:active:bg-white/[0.07] cursor-pointer"
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${cat.barClass}`} />
+                          <span className="font-semibold text-neutral-800 dark:text-neutral-200 truncate">
+                            {cat.shortName}
+                          </span>
+                        </span>
+                        <span className="font-mono-num text-neutral-500 dark:text-neutral-400 shrink-0">
+                          {cat.pct}%
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Clean stacked category bars on desktop */}
+                <div className="hidden sm:block space-y-2.5">
+                  {PREVIEW_CATEGORIES.map((cat, i) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCatId(cat.id)}
+                      className="group w-full text-left cursor-pointer focus-visible:outline-none"
+                    >
+                      <div className="flex items-center justify-between text-[11px] mb-1 gap-1">
+                        <span className="font-semibold text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-950 dark:group-hover:text-white inline-flex items-center gap-0.5 truncate">
+                          {cat.shortName}
+                          <ChevronRight className="w-3 h-3 opacity-0 -translate-x-0.5 group-hover:opacity-65 group-hover:translate-x-0 transition-all shrink-0" />
+                        </span>
+                        <span className="font-mono-num text-neutral-500 dark:text-neutral-400 shrink-0">
+                          {cat.pct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-neutral-900/[0.06] dark:bg-white/[0.08] overflow-hidden">
+                        <motion.div
+                          initial={{ scaleX: 0 }}
+                          animate={{ scaleX: cat.pct / 100 }}
+                          transition={{
+                            duration: 0.5,
+                            delay: i * 0.055,
+                            ease: [0.22, 1, 0.36, 1],
+                          }}
+                          className={`h-full rounded-full origin-left ${cat.barClass}`}
+                        />
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
         </div>
       </div>
 
-      <div className="pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-        <span>Surplus bulan ini · <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">+Rp 12,7 jt</strong></span>
-        <span>Rasio tersimpan · <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">51,7%</strong></span>
+      <div className="pt-2.5 sm:pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400">
+        <span>
+          Surplus <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">+Rp 12,7 jt</strong>
+        </span>
+        <span>
+          Hemat <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">51,7%</strong>
+        </span>
       </div>
     </div>
   );
@@ -549,16 +665,18 @@ const CashflowPreview: React.FC = () => {
 const CalendarPreview: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<number>(15);
   const days = useMemo(() => Array.from({ length: 28 }, (_, i) => i + 1), []);
+  const selectedBill =
+    PREVIEW_BILLS.find((b) => b.day === selectedDay) ?? PREVIEW_BILLS[1];
 
   return (
-    <div className="flex flex-col justify-between gap-4 h-full">
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-start">
+    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-5 items-start">
         <div className="sm:col-span-7">
-          <div className="flex items-baseline justify-between mb-2.5">
+          <div className="flex items-baseline justify-between mb-2 sm:mb-2.5">
             <p className="text-xs font-bold text-neutral-900 dark:text-white">
-              Kalender Transaksi &amp; Tagihan
+              Kalender &amp; E-Bill
             </p>
-            <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+            <span className="text-[10px] sm:text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
               4 E-Bill aktif
             </span>
           </div>
@@ -595,7 +713,7 @@ const CalendarPreview: React.FC = () => {
                   onClick={() => hasBill && setSelectedDay(day)}
                   disabled={!hasBill}
                   aria-label={hasBill ? `Tanggal ${day}, ada jadwal E-Bill` : `Tanggal ${day}`}
-                  className={`relative h-9 rounded-xl flex flex-col items-center justify-center text-[11px] font-mono-num transition-colors ${
+                  className={`relative h-7 sm:h-9 rounded-lg sm:rounded-xl flex flex-col items-center justify-center text-[10px] sm:text-[11px] font-mono-num transition-colors ${
                     hasBill ? 'cursor-pointer font-bold' : 'cursor-default font-medium'
                   } ${
                     isSelected
@@ -643,56 +761,88 @@ const CalendarPreview: React.FC = () => {
         </div>
 
         <div className="sm:col-span-5">
-          <div className="flex items-baseline justify-between mb-2.5">
-            <p className="text-xs font-bold text-neutral-900 dark:text-white">
-              Jadwal E-Bill
-            </p>
-            <span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
-              Pilih tanggal
-            </span>
+          {/* Compact active bill row on mobile */}
+          <div className="sm:hidden">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={selectedBill.day}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18 }}
+                className="px-3 py-2 rounded-2xl bg-neutral-900/[0.045] dark:bg-white/[0.07] flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                    {selectedBill.title}
+                  </p>
+                  <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                    Tgl {selectedBill.day} ·{' '}
+                    <span className={`font-semibold ${selectedBill.toneClass}`}>
+                      {selectedBill.status}
+                    </span>
+                  </p>
+                </div>
+                <span className="text-xs font-bold font-mono-num text-neutral-900 dark:text-neutral-100 shrink-0">
+                  {selectedBill.amount}
+                </span>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
-          <div className="space-y-1.5">
-            {PREVIEW_BILLS.map((bill, idx) => {
-              const active = selectedDay === bill.day;
-              return (
-                <motion.button
-                  key={bill.title}
-                  type="button"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...WORTHFUL_SPRING, delay: idx * 0.045 }}
-                  onClick={() => setSelectedDay(bill.day)}
-                  className="relative w-full text-left px-3 py-2.5 rounded-2xl transition-colors cursor-pointer"
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="auth-bill-row"
-                      transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-2xl bg-neutral-900/[0.06] dark:bg-white/[0.09]"
-                    />
-                  )}
-                  <div className="relative z-10 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
-                        {bill.title}
-                      </p>
-                      <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
-                        Tgl {bill.day} · <span className={`font-semibold ${bill.toneClass}`}>{bill.status}</span>
-                      </p>
+          {/* Full interactive bill list on desktop */}
+          <div className="hidden sm:block">
+            <div className="flex items-baseline justify-between mb-2.5">
+              <p className="text-xs font-bold text-neutral-900 dark:text-white">
+                Jadwal E-Bill
+              </p>
+              <span className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400">
+                Pilih tanggal
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              {PREVIEW_BILLS.map((bill, idx) => {
+                const active = selectedDay === bill.day;
+                return (
+                  <motion.button
+                    key={bill.title}
+                    type="button"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ ...WORTHFUL_SPRING, delay: idx * 0.045 }}
+                    onClick={() => setSelectedDay(bill.day)}
+                    className="relative w-full text-left px-3 py-2.5 rounded-2xl transition-colors cursor-pointer"
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="auth-bill-row"
+                        transition={WORTHFUL_SPRING}
+                        className="absolute inset-0 rounded-2xl bg-neutral-900/[0.06] dark:bg-white/[0.09]"
+                      />
+                    )}
+                    <div className="relative z-10 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-neutral-950 dark:text-white truncate">
+                          {bill.title}
+                        </p>
+                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                          Tgl {bill.day} · <span className={`font-semibold ${bill.toneClass}`}>{bill.status}</span>
+                        </p>
+                      </div>
+                      <span className="text-xs font-bold font-mono-num text-neutral-900 dark:text-neutral-100 shrink-0">
+                        {bill.amount}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold font-mono-num text-neutral-900 dark:text-neutral-100 shrink-0">
-                      {bill.amount}
-                    </span>
-                  </div>
-                </motion.button>
-              );
-            })}
+                  </motion.button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+      <div className="pt-2.5 sm:pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400">
         <div className="flex items-center gap-3.5">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -715,14 +865,14 @@ const CalendarPreview: React.FC = () => {
 
 const AssetsPreview: React.FC = () => {
   return (
-    <div className="flex flex-col justify-between gap-4 h-full">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
         <div>
           <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
             Nilai Portofolio &amp; Valuta Asing
           </p>
-          <div className="mt-0.5 flex items-baseline gap-2.5">
-            <span className="text-2xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white">
+          <div className="mt-0.5 flex items-baseline gap-2">
+            <span className="text-xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white">
               Rp 84.350.000
             </span>
             <span className="text-xs font-bold font-mono-num text-emerald-700 dark:text-emerald-400">
@@ -730,7 +880,7 @@ const AssetsPreview: React.FC = () => {
             </span>
           </div>
         </div>
-        <span className="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
+        <span className="hidden sm:inline text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
           IDX · Kurs BNI e-Rate
         </span>
       </div>
@@ -750,13 +900,13 @@ const AssetsPreview: React.FC = () => {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...WORTHFUL_SPRING, delay: idx * 0.05 }}
-              className="py-2.5 first:pt-1 last:pb-1 flex items-center justify-between gap-3"
+              className="py-1.5 sm:py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold tracking-tight text-neutral-950 dark:text-white">
                   {item.symbol}
                 </p>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
+                <p className="hidden sm:block text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
                   {item.name}
                 </p>
               </div>
@@ -978,9 +1128,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         />
       </div>
 
-      {/* Minimal Top Bar */}
-      <header className="relative z-10 w-full max-w-[1220px] mx-auto px-5 sm:px-8 pt-5 sm:pt-6 flex items-center justify-end">
-
+      {/* Minimal Top Bar (desktop) */}
+      <header className="hidden lg:flex relative z-10 w-full max-w-[1220px] mx-auto px-8 pt-6 items-center justify-end">
         <motion.button
           type="button"
           onClick={onToggleDark}
@@ -1005,8 +1154,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </header>
 
       {/* Main Balanced Entry Composition */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-5 sm:px-8 pt-2 pb-10 sm:py-6">
-        <div className="w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-9 items-center">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-8 py-4 sm:py-6">
+        <div className="w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-9 items-center">
           {/* Left: Holistic Value Proposition + Interactive Animated Panorama */}
           <motion.section
             initial={{ opacity: 0, y: 18 }}
@@ -1015,9 +1164,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             aria-label="Ringkasan fitur 101Financial"
             className="lg:col-span-7 min-w-0"
           >
-            <h1 className="text-[clamp(2.35rem,3.8vw,3.4rem)] font-extrabold tracking-[-0.04em] leading-[1.02] text-neutral-950 dark:text-white">
-              101Financial
-            </h1>
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-[clamp(1.85rem,3.8vw,3.4rem)] font-extrabold tracking-[-0.04em] leading-[1.02] text-neutral-950 dark:text-white">
+                101Financial
+              </h1>
+              <motion.button
+                type="button"
+                onClick={onToggleDark}
+                whileTap={{ scale: 0.92 }}
+                transition={WORTHFUL_SPRING}
+                aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
+                className="lg:hidden w-10 h-10 rounded-full inline-flex items-center justify-center border border-black/[0.07] dark:border-white/[0.1] bg-white/85 dark:bg-[#121215]/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer shrink-0"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </motion.button>
+            </div>
 
             {/* Interactive Product Panorama Stage */}
             <div
@@ -1029,10 +1190,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   setStagePaused(false);
                 }
               }}
-              className="mt-6 rounded-[32px] border border-black/[0.06] dark:border-white/[0.08] bg-white/88 dark:bg-[#111115]/88 backdrop-blur-xl shadow-[0_18px_46px_-22px_rgba(15,23,42,0.12)] dark:shadow-[0_22px_54px_-22px_rgba(0,0,0,0.72)] overflow-hidden"
+              className="mt-3 sm:mt-6 rounded-[26px] sm:rounded-[32px] border border-black/[0.06] dark:border-white/[0.08] bg-white/88 dark:bg-[#111115]/88 backdrop-blur-xl shadow-[0_18px_46px_-22px_rgba(15,23,42,0.12)] dark:shadow-[0_22px_54px_-22px_rgba(0,0,0,0.72)] overflow-hidden"
             >
               {/* Module Switcher Header */}
-              <div className="px-3.5 sm:px-5 py-3 flex items-center justify-between gap-3">
+              <div className="px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-between gap-3">
                 <div
                   role="tablist"
                   aria-label="Pilih tampilan fitur"
@@ -1048,7 +1209,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                         role="tab"
                         aria-selected={active}
                         onClick={() => setActiveModuleIdx(idx)}
-                        className={`relative px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        className={`relative px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                           active
                             ? 'text-white dark:text-neutral-950'
                             : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-950 dark:hover:text-white'
@@ -1087,7 +1248,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               {/* Active Module Stage Body */}
-              <div className="p-5 sm:p-6 min-h-[304px] sm:min-h-[324px] flex flex-col">
+              <div className="p-4 sm:p-6 min-h-0 sm:min-h-[324px] flex flex-col">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeModule.id}
@@ -1114,7 +1275,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ ...WORTHFUL_SPRING, delay: 0.08 }}
             aria-label="Akses profil lokal"
-            className="lg:col-span-5 bento-card p-6 sm:p-8 flex flex-col justify-between gap-6"
+            className="lg:col-span-5 bento-card p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-6"
           >
             <AnimatePresence mode="wait" initial={false}>
               {panelKey.startsWith('unlock-') && unlockTarget ? (
