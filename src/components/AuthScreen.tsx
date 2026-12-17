@@ -9,13 +9,11 @@ import {
   Lock,
   Moon,
   Plus,
-  ShieldCheck,
   Sun,
   TrendingUp,
   Upload,
-  UserPlus,
 } from 'lucide-react';
-import type { UserProfile } from '../types/finance';
+import type { MarketQuote, UserProfile } from '../types/finance';
 import { PROFILE_COLORS } from '../services/localProfiles';
 import {
   AnimatedNumber,
@@ -206,49 +204,26 @@ const PREVIEW_BILLS: PreviewBill[] = [
 
 const BILL_DAYS = new Set(PREVIEW_BILLS.map((b) => b.day));
 
-interface PreviewAsset {
+interface LiveMarketRowDef {
+  key: string;
+  kind: 'quote' | 'fx';
   symbol: string;
-  name: string;
-  price: string;
-  change: string;
-  positive: boolean;
-  series: number[];
+  label: string;
+  desktopOnly?: boolean;
 }
 
-const PREVIEW_ASSETS: PreviewAsset[] = [
-  {
-    symbol: 'IHSG',
-    name: 'Indeks Harga Saham Gabungan',
-    price: '7.284,40',
-    change: '+0,84%',
-    positive: true,
-    series: [19, 17, 20, 15, 16, 11, 12, 7],
-  },
-  {
-    symbol: 'BBCA',
-    name: 'Bank Central Asia Tbk',
-    price: 'Rp 10.125',
-    change: '+1,50%',
-    positive: true,
-    series: [21, 19, 18, 16, 14, 15, 10, 6],
-  },
-  {
-    symbol: 'USD / IDR',
-    name: 'Kurs BNI e-Rate',
-    price: 'Rp 16.185',
-    change: '-0,18%',
-    positive: false,
-    series: [10, 12, 9, 14, 13, 16, 15, 17],
-  },
-  {
-    symbol: 'SGD / IDR',
-    name: 'Kurs BNI e-Rate',
-    price: 'Rp 12.040',
-    change: '+0,22%',
-    positive: true,
-    series: [18, 16, 17, 15, 14, 13, 11, 10],
-  },
+const LIVE_MARKET_ROWS: LiveMarketRowDef[] = [
+  { key: 'BBCA', kind: 'quote', symbol: 'BBCA', label: 'Bank Central Asia Tbk' },
+  { key: 'BBRI', kind: 'quote', symbol: 'BBRI', label: 'Bank Rakyat Indonesia Tbk', desktopOnly: true },
+  { key: 'USD', kind: 'fx', symbol: 'USD / IDR', label: 'BNI e-Rate' },
+  { key: 'SGD', kind: 'fx', symbol: 'SGD / IDR', label: 'BNI e-Rate' },
 ];
+
+interface LiveMarketState {
+  quotes: Record<string, MarketQuote>;
+  fx: Record<string, MarketQuote>;
+  updatedAt: string;
+}
 
 function buildSmoothPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return '';
@@ -303,8 +278,8 @@ const CashflowPreview: React.FC = () => {
   );
 
   return (
-    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-4 gap-y-1">
+    <div className="flex flex-col justify-between gap-2.5 sm:gap-4 h-full">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-4 gap-y-0.5 sm:gap-y-1">
         <div>
           <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
             Total Kekayaan Bersih · {activePoint.month}
@@ -356,12 +331,12 @@ const CashflowPreview: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-5 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-5 items-end">
         {/* Interactive smooth trajectory chart */}
         <div className="sm:col-span-7">
           <svg
             viewBox="0 0 320 116"
-            className="w-full h-[88px] sm:h-[126px] overflow-visible"
+            className="w-full h-[68px] sm:h-[118px] overflow-visible"
             role="img"
             aria-label="Grafik tren kekayaan bersih enam bulan"
           >
@@ -650,7 +625,7 @@ const CashflowPreview: React.FC = () => {
         </div>
       </div>
 
-      <div className="pt-2.5 sm:pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex items-center justify-between gap-2 text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400">
+      <div className="hidden sm:flex pt-3 border-t border-black/[0.05] dark:border-white/[0.06] items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
         <span>
           Surplus <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">+Rp 12,7 jt</strong>
         </span>
@@ -669,8 +644,8 @@ const CalendarPreview: React.FC = () => {
     PREVIEW_BILLS.find((b) => b.day === selectedDay) ?? PREVIEW_BILLS[1];
 
   return (
-    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 sm:gap-5 items-start">
+    <div className="flex flex-col justify-between gap-2.5 sm:gap-4 h-full">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-5 items-start">
         <div className="sm:col-span-7">
           <div className="flex items-baseline justify-between mb-2 sm:mb-2.5">
             <p className="text-xs font-bold text-neutral-900 dark:text-white">
@@ -713,7 +688,7 @@ const CalendarPreview: React.FC = () => {
                   onClick={() => hasBill && setSelectedDay(day)}
                   disabled={!hasBill}
                   aria-label={hasBill ? `Tanggal ${day}, ada jadwal E-Bill` : `Tanggal ${day}`}
-                  className={`relative h-7 sm:h-9 rounded-lg sm:rounded-xl flex flex-col items-center justify-center text-[10px] sm:text-[11px] font-mono-num transition-colors ${
+                  className={`relative h-6 sm:h-9 rounded-lg sm:rounded-xl flex flex-col items-center justify-center text-[10px] sm:text-[11px] font-mono-num transition-colors ${
                     hasBill ? 'cursor-pointer font-bold' : 'cursor-default font-medium'
                   } ${
                     isSelected
@@ -727,11 +702,11 @@ const CalendarPreview: React.FC = () => {
                     <motion.span
                       layoutId="auth-cal-day"
                       transition={WORTHFUL_SPRING}
-                      className="absolute inset-0 rounded-xl bg-neutral-950 dark:bg-white"
+                      className="absolute inset-0 rounded-lg sm:rounded-xl bg-neutral-950 dark:bg-white"
                     />
                   )}
                   <span className="relative z-10 leading-none">{day}</span>
-                  <span className="relative z-10 mt-1 flex items-center gap-0.5 h-1">
+                  <span className="relative z-10 mt-0.5 sm:mt-1 flex items-center gap-0.5 h-1">
                     {hasIn && (
                       <span
                         className={`w-1 h-1 rounded-full ${
@@ -842,7 +817,7 @@ const CalendarPreview: React.FC = () => {
         </div>
       </div>
 
-      <div className="pt-2.5 sm:pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-neutral-500 dark:text-neutral-400">
+      <div className="hidden sm:flex pt-3 border-t border-black/[0.05] dark:border-white/[0.06] flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
         <div className="flex items-center gap-3.5">
           <span className="inline-flex items-center gap-1.5">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -863,114 +838,175 @@ const CalendarPreview: React.FC = () => {
   );
 };
 
-const AssetsPreview: React.FC = () => {
+function formatPct(pct: number): string {
+  const sign = pct > 0 ? '+' : '';
+  return `${sign}${pct.toLocaleString('id-ID', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}%`;
+}
+
+function buildTrendSlopePath(changePercent: number): string {
+  const clamped = Math.max(-3, Math.min(3, changePercent));
+  const startY = 14 + clamped * 2.2;
+  const endY = 14 - clamped * 2.2;
+  return `M 2 ${startY.toFixed(1)} L 54 ${endY.toFixed(1)}`;
+}
+
+const AssetsPreview: React.FC<{
+  market: LiveMarketState | null;
+  loading: boolean;
+  failed: boolean;
+}> = ({ market, loading, failed }) => {
+  const ihsg = market?.quotes['^JKSE'];
+  const ihsgPct = typeof ihsg?.changePercent === 'number' ? ihsg.changePercent : 0;
+
   return (
-    <div className="flex flex-col justify-between gap-3 sm:gap-4 h-full">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+    <div className="flex flex-col justify-between gap-2.5 sm:gap-4 h-full">
+      <div className="flex items-baseline justify-between gap-x-3 gap-y-0.5">
         <div>
           <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-            Nilai Portofolio &amp; Valuta Asing
+            IHSG · Indeks Gabungan
           </p>
-          <div className="mt-0.5 flex items-baseline gap-2">
-            <span className="text-xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white">
-              Rp 84.350.000
-            </span>
-            <span className="text-xs font-bold font-mono-num text-emerald-700 dark:text-emerald-400">
-              +3,82%
-            </span>
+          <div className="mt-0.5 flex items-baseline gap-2 min-h-[28px] sm:min-h-[34px]">
+            {loading && !ihsg ? (
+              <span className="inline-block h-6 w-28 rounded-lg bg-neutral-900/[0.06] dark:bg-white/[0.08]" />
+            ) : ihsg && ihsg.price > 0 ? (
+              <>
+                <span className="text-xl sm:text-[26px] font-extrabold tracking-tight font-mono-num text-neutral-950 dark:text-white">
+                  {ihsg.price.toLocaleString('id-ID', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </span>
+                <span
+                  className={`text-xs font-bold font-mono-num ${
+                    ihsgPct > 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : ihsgPct < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : 'text-neutral-500 dark:text-neutral-400'
+                  }`}
+                >
+                  {formatPct(ihsgPct)}
+                </span>
+              </>
+            ) : (
+              <span className="text-sm font-semibold text-neutral-400 dark:text-neutral-500">
+                —
+              </span>
+            )}
           </div>
         </div>
-        <span className="hidden sm:inline text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-          IDX · Kurs BNI e-Rate
-        </span>
+        {market?.updatedAt ? (
+          <span className="text-[10px] sm:text-[11px] font-mono-num text-neutral-400 dark:text-neutral-500 shrink-0">
+            {market.updatedAt}
+          </span>
+        ) : null}
       </div>
 
       <div className="divide-y divide-black/[0.05] dark:divide-white/[0.06]">
-        {PREVIEW_ASSETS.map((item, idx) => {
-          const pts = item.series.map((y, i) => ({
-            x: (i / (item.series.length - 1)) * 84 + 2,
-            y,
-          }));
-          const path = buildSmoothPath(pts);
-          const stroke = item.positive ? '#10B981' : '#F43F5E';
+        {LIVE_MARKET_ROWS.map((row, idx) => {
+          const quote =
+            row.kind === 'quote' ? market?.quotes[row.key] : market?.fx[row.key];
+          const pct = typeof quote?.changePercent === 'number' ? quote.changePercent : 0;
+          const isUp = pct > 0;
+          const isDown = pct < 0;
+          const stroke = isUp ? '#10B981' : isDown ? '#F43F5E' : '#94A3B8';
+          const hasBniPair =
+            row.kind === 'fx' &&
+            typeof quote?.buy === 'number' &&
+            quote.buy > 0 &&
+            typeof quote?.sell === 'number' &&
+            quote.sell > 0;
 
           return (
             <motion.div
-              key={item.symbol}
-              initial={{ opacity: 0, y: 8 }}
+              key={row.key}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ ...WORTHFUL_SPRING, delay: idx * 0.05 }}
-              className="py-1.5 sm:py-2.5 first:pt-0.5 last:pb-0.5 flex items-center justify-between gap-3"
+              transition={{ ...WORTHFUL_SPRING, delay: idx * 0.04 }}
+              className={`${row.desktopOnly ? 'hidden sm:flex' : 'flex'} py-2 sm:py-2.5 first:pt-0.5 last:pb-0.5 items-center justify-between gap-3`}
             >
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-extrabold tracking-tight text-neutral-950 dark:text-white">
-                  {item.symbol}
+                  {row.symbol}
                 </p>
                 <p className="hidden sm:block text-[11px] text-neutral-500 dark:text-neutral-400 truncate">
-                  {item.name}
+                  {hasBniPair
+                    ? `Beli ${Math.round(quote.buy!).toLocaleString('id-ID')} · Jual ${Math.round(quote.sell!).toLocaleString('id-ID')}`
+                    : quote?.source || row.label}
                 </p>
               </div>
 
-              <svg
-                viewBox="0 0 88 26"
-                className="w-20 sm:w-24 h-6 shrink-0 overflow-visible"
-                aria-hidden="true"
-              >
-                <motion.path
-                  d={path}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0, opacity: 0.4 }}
-                  animate={{ pathLength: 1, opacity: 1 }}
-                  transition={{
-                    duration: 0.65,
-                    delay: idx * 0.07,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
-                />
-              </svg>
-
-              <div className="text-right shrink-0 min-w-[82px]">
-                <p className="text-xs font-bold font-mono-num text-neutral-950 dark:text-white">
-                  {item.price}
-                </p>
-                <p
-                  className={`text-[11px] font-bold font-mono-num ${
-                    item.positive
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
-                  }`}
+              {quote && quote.price > 0 && (
+                <svg
+                  viewBox="0 0 56 28"
+                  className="w-14 sm:w-16 h-5 shrink-0"
+                  aria-hidden="true"
                 >
-                  {item.change}
-                </p>
+                  <line
+                    x1="2"
+                    y1="14"
+                    x2="54"
+                    y2="14"
+                    stroke="currentColor"
+                    strokeDasharray="2 2"
+                    strokeWidth="1"
+                    className="text-neutral-900/15 dark:text-white/15"
+                  />
+                  <motion.path
+                    d={buildTrendSlopePath(pct)}
+                    fill="none"
+                    stroke={stroke}
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    initial={{ pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={{ duration: 0.45, delay: idx * 0.05 }}
+                  />
+                </svg>
+              )}
+
+              <div className="text-right shrink-0 min-w-[78px]">
+                {loading && !quote ? (
+                  <span className="inline-block h-4 w-16 rounded-md bg-neutral-900/[0.06] dark:bg-white/[0.08]" />
+                ) : quote && quote.price > 0 ? (
+                  <>
+                    <p className="text-xs font-bold font-mono-num text-neutral-950 dark:text-white">
+                      Rp {Math.round(quote.price).toLocaleString('id-ID')}
+                    </p>
+                    <p
+                      className={`text-[11px] font-bold font-mono-num ${
+                        isUp
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : isDown
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-neutral-500 dark:text-neutral-400'
+                      }`}
+                    >
+                      {formatPct(pct)}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs font-mono-num text-neutral-400 dark:text-neutral-500">—</p>
+                )}
               </div>
             </motion.div>
           );
         })}
       </div>
 
-      <div className="pt-3 border-t border-black/[0.05] dark:border-white/[0.06] space-y-2">
-        <div className="flex h-1.5 rounded-full overflow-hidden gap-1 bg-neutral-900/[0.04] dark:bg-white/[0.05]">
-          <motion.div
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="w-[58%] rounded-full origin-left bg-emerald-500"
-          />
-          <motion.div
-            initial={{ scaleX: 0 }}
-            animate={{ scaleX: 1 }}
-            transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="w-[42%] rounded-full origin-left bg-sky-500"
-          />
+      {failed && !market ? (
+        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+          Data pasar sedang tidak dapat dimuat.
+        </p>
+      ) : (
+        <div className="hidden sm:flex pt-3 border-t border-black/[0.05] dark:border-white/[0.06] items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
+          <span>Saham IDX &amp; Valas</span>
+          <span>Kurs jual BNI e-Rate</span>
         </div>
-        <div className="flex items-center justify-between text-[11px] text-neutral-500 dark:text-neutral-400">
-          <span>Saham IDX · <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">58%</strong></span>
-          <span>Valas USD &amp; SGD · <strong className="font-mono-num text-neutral-900 dark:text-neutral-100">42%</strong></span>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
@@ -991,6 +1027,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [activeModuleIdx, setActiveModuleIdx] = useState(0);
   const [stagePaused, setStagePaused] = useState(false);
 
+  const [liveMarket, setLiveMarket] = useState<LiveMarketState | null>(null);
+  const [marketLoading, setMarketLoading] = useState(true);
+  const [marketFailed, setMarketFailed] = useState(false);
+
   const [mode, setMode] = useState<'list' | 'create'>(
     profiles.length === 0 ? 'create' : 'list'
   );
@@ -1005,6 +1045,46 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const backupInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadQuotes = async () => {
+      try {
+        const resp = await fetch(
+          `/api/market/quotes?symbols=${encodeURIComponent('^JKSE,BBCA,BBRI')}&fx=USD,SGD`
+        );
+        if (!resp.ok) throw new Error('market error');
+        const data = (await resp.json()) as {
+          quotes?: Record<string, MarketQuote>;
+          fx?: Record<string, MarketQuote>;
+        };
+        if (cancelled) return;
+        const timeStr = new Date().toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        setLiveMarket({
+          quotes: data.quotes || {},
+          fx: data.fx || {},
+          updatedAt: timeStr,
+        });
+        setMarketFailed(false);
+      } catch {
+        if (!cancelled) setMarketFailed(true);
+      } finally {
+        if (!cancelled) setMarketLoading(false);
+      }
+    };
+
+    void loadQuotes();
+    const id = window.setInterval(() => {
+      void loadQuotes();
+    }, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   useEffect(() => {
     if (lockedProfile) {
@@ -1105,7 +1185,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col overflow-x-clip bg-[#F5F5F7] dark:bg-[#050507] text-neutral-950 dark:text-neutral-100">
+    <div className="relative min-h-[100dvh] flex flex-col overflow-x-clip bg-[#F5F5F7] dark:bg-[#050507] text-neutral-950 dark:text-neutral-100">
       {/* Subtle ambient atmospheric backdrop (compositor-only) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
         <motion.div
@@ -1129,14 +1209,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
 
       {/* Minimal Top Bar (desktop) */}
-      <header className="hidden lg:flex relative z-10 w-full max-w-[1220px] mx-auto px-8 pt-6 items-center justify-end">
+      <header className="hidden lg:flex relative z-10 w-full max-w-[1220px] mx-auto px-8 pt-4 items-center justify-end">
         <motion.button
           type="button"
           onClick={onToggleDark}
           whileTap={{ scale: 0.92 }}
           transition={WORTHFUL_SPRING}
           aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-          className="w-11 h-11 rounded-full inline-flex items-center justify-center border border-black/[0.07] dark:border-white/[0.1] bg-white/85 dark:bg-[#121215]/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
+          className="w-10 h-10 rounded-full inline-flex items-center justify-center border border-black/[0.07] dark:border-white/[0.1] bg-white/85 dark:bg-[#121215]/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 hover:bg-white dark:hover:bg-white/[0.1] transition-colors cursor-pointer"
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
@@ -1154,18 +1234,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </header>
 
       {/* Main Balanced Entry Composition */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-8 py-4 sm:py-6">
-        <div className="w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-9 items-center">
-          {/* Left: Holistic Value Proposition + Interactive Animated Panorama */}
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 sm:px-8 py-3 sm:py-5 lg:py-4">
+        <div className="w-full max-w-[1220px] grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-8 items-center">
+          {/* Left: Brand Wordmark + Interactive Animated Panorama */}
           <motion.section
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={WORTHFUL_SPRING}
             aria-label="Ringkasan fitur 101Financial"
             className="lg:col-span-7 min-w-0"
           >
             <div className="flex items-center justify-between gap-3">
-              <h1 className="text-[clamp(1.85rem,3.8vw,3.4rem)] font-extrabold tracking-[-0.04em] leading-[1.02] text-neutral-950 dark:text-white">
+              <h1 className="text-[clamp(1.65rem,3.6vw,3.15rem)] font-extrabold tracking-[-0.04em] leading-none text-neutral-950 dark:text-white">
                 101Financial
               </h1>
               <motion.button
@@ -1174,7 +1254,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 whileTap={{ scale: 0.92 }}
                 transition={WORTHFUL_SPRING}
                 aria-label={isDark ? 'Aktifkan mode terang' : 'Aktifkan mode gelap'}
-                className="lg:hidden w-10 h-10 rounded-full inline-flex items-center justify-center border border-black/[0.07] dark:border-white/[0.1] bg-white/85 dark:bg-[#121215]/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer shrink-0"
+                className="lg:hidden w-9 h-9 rounded-full inline-flex items-center justify-center border border-black/[0.07] dark:border-white/[0.1] bg-white/85 dark:bg-[#121215]/85 backdrop-blur-md text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer shrink-0"
               >
                 {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </motion.button>
@@ -1190,10 +1270,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   setStagePaused(false);
                 }
               }}
-              className="mt-3 sm:mt-6 rounded-[26px] sm:rounded-[32px] border border-black/[0.06] dark:border-white/[0.08] bg-white/88 dark:bg-[#111115]/88 backdrop-blur-xl shadow-[0_18px_46px_-22px_rgba(15,23,42,0.12)] dark:shadow-[0_22px_54px_-22px_rgba(0,0,0,0.72)] overflow-hidden"
+              className="mt-2.5 sm:mt-5 rounded-[24px] sm:rounded-[30px] border border-black/[0.06] dark:border-white/[0.08] bg-white/88 dark:bg-[#111115]/88 backdrop-blur-xl shadow-[0_18px_46px_-22px_rgba(15,23,42,0.12)] dark:shadow-[0_22px_54px_-22px_rgba(0,0,0,0.72)] overflow-hidden"
             >
               {/* Module Switcher Header */}
-              <div className="px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-between gap-3">
+              <div className="px-2.5 sm:px-5 py-1.5 sm:py-2.5 flex items-center justify-between gap-3">
                 <div
                   role="tablist"
                   aria-label="Pilih tampilan fitur"
@@ -1230,7 +1310,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 </div>
 
                 <span className="hidden md:inline text-[11px] font-medium text-neutral-400 dark:text-neutral-500 whitespace-nowrap shrink-0">
-                  Pratinjau Interaktif
+                  {activeModule.id === 'assets' ? 'IDX · BNI e-Rate' : 'Contoh Interaktif'}
                 </span>
               </div>
 
@@ -1248,97 +1328,103 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
 
               {/* Active Module Stage Body */}
-              <div className="p-4 sm:p-6 min-h-0 sm:min-h-[324px] flex flex-col">
+              <div className="p-3.5 sm:p-6 min-h-0 sm:min-h-[300px] flex flex-col">
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeModule.id}
                     role="tabpanel"
                     aria-label={activeModule.caption}
-                    initial={{ opacity: 0, y: 12, scale: 0.99 }}
+                    initial={{ opacity: 0, y: 10, scale: 0.99 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -10, scale: 0.99 }}
-                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    exit={{ opacity: 0, y: -8, scale: 0.99 }}
+                    transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                     className="flex-1 flex flex-col"
                   >
                     {activeModule.id === 'cashflow' && <CashflowPreview />}
                     {activeModule.id === 'calendar' && <CalendarPreview />}
-                    {activeModule.id === 'assets' && <AssetsPreview />}
+                    {activeModule.id === 'assets' && (
+                      <AssetsPreview
+                        market={liveMarket}
+                        loading={marketLoading}
+                        failed={marketFailed}
+                      />
+                    )}
                   </motion.div>
                 </AnimatePresence>
               </div>
             </div>
           </motion.section>
 
-          {/* Right: Fluid Multi-Profile Access Card */}
+          {/* Right: Compact Multi-Profile Access Card */}
           <motion.section
-            initial={{ opacity: 0, y: 18 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ ...WORTHFUL_SPRING, delay: 0.08 }}
+            transition={{ ...WORTHFUL_SPRING, delay: 0.06 }}
             aria-label="Akses profil lokal"
-            className="lg:col-span-5 bento-card p-5 sm:p-8 flex flex-col justify-between gap-4 sm:gap-6"
+            className="lg:col-span-5 bento-card rounded-[24px]! sm:rounded-[30px]! p-4 sm:p-7 flex flex-col justify-center"
           >
             <AnimatePresence mode="wait" initial={false}>
               {panelKey.startsWith('unlock-') && unlockTarget ? (
                 <motion.div
                   key={panelKey}
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-6"
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-3 sm:space-y-4"
                 >
-                  <div className="flex items-start gap-3.5">
-                    <div
-                      className="w-12 h-12 rounded-full text-white text-sm font-extrabold flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: unlockTarget.color || PROFILE_COLORS[0] }}
-                    >
-                      {getInitials(unlockTarget.name)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                        Profil Terkunci PIN
-                      </p>
-                      <h2 className="mt-0.5 text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white leading-tight truncate">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: unlockTarget.color || PROFILE_COLORS[0] }}
+                      >
+                        {getInitials(unlockTarget.name)}
+                      </div>
+                      <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-neutral-950 dark:text-white truncate">
                         {unlockTarget.name}
                       </h2>
-                      <p className="mt-1.5 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                        Masukkan PIN untuk membuka catatan transaksi, dompet, dan E-Bill profil ini.
-                      </p>
                     </div>
+                    {profiles.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUnlockTarget(null);
+                          setPinInput('');
+                          setErrorMsg('');
+                        }}
+                        className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer shrink-0"
+                      >
+                        Ganti
+                      </button>
+                    )}
                   </div>
 
-                  <form onSubmit={(e) => void handleUnlockSubmit(e)} className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="auth-pin-input"
-                        className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5"
-                      >
-                        PIN Profil
-                      </label>
-                      <motion.div
-                        key={pinShakeKey}
-                        animate={
-                          pinShakeKey > 0 && !prefersReducedMotion
-                            ? { x: [0, -6, 6, -4, 4, 0] }
-                            : undefined
-                        }
-                        transition={{ duration: 0.32 }}
-                        className="relative"
-                      >
-                        <Lock className="w-4 h-4 text-neutral-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          id="auth-pin-input"
-                          type="password"
-                          inputMode="numeric"
-                          autoFocus
-                          required
-                          value={pinInput}
-                          onChange={(e) => setPinInput(e.target.value)}
-                          placeholder="Masukkan PIN profil"
-                          className="w-full pl-11 pr-4 py-3 text-sm bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
-                        />
-                      </motion.div>
-                    </div>
+                  <form onSubmit={(e) => void handleUnlockSubmit(e)} className="space-y-2.5 sm:space-y-3">
+                    <motion.div
+                      key={pinShakeKey}
+                      animate={
+                        pinShakeKey > 0 && !prefersReducedMotion
+                          ? { x: [0, -6, 6, -4, 4, 0] }
+                          : undefined
+                      }
+                      transition={{ duration: 0.3 }}
+                      className="relative"
+                    >
+                      <Lock className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="auth-pin-input"
+                        type="password"
+                        inputMode="numeric"
+                        autoFocus
+                        required
+                        aria-label="PIN Profil"
+                        value={pinInput}
+                        onChange={(e) => setPinInput(e.target.value)}
+                        placeholder="Masukkan PIN"
+                        className="w-full pl-10 pr-4 py-2.5 sm:py-3 text-sm bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
+                      />
+                    </motion.div>
 
                     {errorMsg && (
                       <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
@@ -1346,89 +1432,69 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       </p>
                     )}
 
-                    <div className="flex items-center gap-2.5 pt-1">
-                      {profiles.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setUnlockTarget(null);
-                            setPinInput('');
-                            setErrorMsg('');
-                          }}
-                          className="px-4 min-h-[46px] text-xs font-bold rounded-full border border-black/[0.08] dark:border-white/[0.12] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                        >
-                          Profil Lain
-                        </button>
-                      )}
-                      <motion.button
-                        type="submit"
-                        disabled={busy}
-                        whileHover={{ scale: 1.01 }}
-                        whileTap={{ scale: 0.985 }}
-                        transition={WORTHFUL_SPRING}
-                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 min-h-[46px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer disabled:opacity-60"
-                      >
-                        <span>{busy ? 'Membuka…' : 'Masuk Dashboard'}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </motion.button>
-                    </div>
+                    <motion.button
+                      type="submit"
+                      disabled={busy}
+                      whileTap={{ scale: 0.985 }}
+                      transition={WORTHFUL_SPRING}
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 min-h-[40px] sm:min-h-[44px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <span>{busy ? 'Membuka…' : 'Masuk'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </motion.button>
                   </form>
                 </motion.div>
               ) : panelKey === 'list' ? (
                 <motion.div
                   key="list"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-5"
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-3 sm:space-y-4"
                 >
-                  <div>
-                    <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                      Akses Lokal · Tanpa Login Google
-                    </p>
-                    <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white leading-tight text-balance">
-                      Pilih Profil Anda
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-neutral-950 dark:text-white">
+                      Pilih Profil
                     </h2>
-                    <p className="mt-1.5 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                      Setiap individu memiliki buku kas, dompet, portofolio, dan E-Bill yang terpisah.
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => backupInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Pulihkan</span>
+                    </button>
                   </div>
 
-                  <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
+                  <div className="space-y-1.5 sm:space-y-2 max-h-[124px] sm:max-h-[210px] overflow-y-auto pr-0.5">
                     {profiles.map((p, idx) => (
                       <motion.button
                         key={p.id}
                         type="button"
                         disabled={busy}
-                        initial={{ opacity: 0, y: 8 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ ...WORTHFUL_SPRING, delay: idx * 0.04 }}
-                        whileHover={{ x: 2 }}
+                        transition={{ ...WORTHFUL_SPRING, delay: idx * 0.03 }}
                         whileTap={{ scale: 0.99 }}
                         onClick={() => void handleChooseProfile(p)}
-                        className="group w-full flex items-center justify-between gap-3 p-3.5 rounded-[22px] bg-neutral-100/80 dark:bg-white/[0.045] hover:bg-neutral-200/75 dark:hover:bg-white/[0.09] transition-colors text-left cursor-pointer disabled:opacity-60"
+                        className="group w-full flex items-center justify-between gap-3 px-3 py-2 sm:p-3 rounded-2xl bg-neutral-100/80 dark:bg-white/[0.045] hover:bg-neutral-200/75 dark:hover:bg-white/[0.09] transition-colors text-left cursor-pointer disabled:opacity-60"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <div
-                            className="w-10 h-10 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
+                            className="w-8 h-8 sm:w-9 sm:h-9 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
                             style={{ backgroundColor: p.color || PROFILE_COLORS[0] }}
                           >
                             {getInitials(p.name)}
                           </div>
-                          <div className="min-w-0">
-                            <span className="text-sm font-bold text-neutral-950 dark:text-white block truncate">
-                              {p.name}
-                            </span>
-                            <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                              {p.pinHash ? 'Dilindungi PIN' : 'Ketuk untuk masuk'}
-                            </span>
-                          </div>
+                          <span className="text-sm font-bold text-neutral-950 dark:text-white truncate">
+                            {p.name}
+                          </span>
                         </div>
                         {p.pinHash ? (
-                          <Lock className="w-4 h-4 text-neutral-400 group-hover:text-neutral-700 dark:group-hover:text-neutral-200 transition-colors shrink-0 mr-0.5" />
+                          <Lock className="w-3.5 h-3.5 text-neutral-400 shrink-0" />
                         ) : (
-                          <ArrowRight className="w-4 h-4 text-neutral-400 group-hover:text-neutral-900 dark:group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 mr-0.5" />
+                          <ArrowRight className="w-3.5 h-3.5 text-neutral-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
                         )}
                       </motion.button>
                     ))}
@@ -1440,140 +1506,113 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     </p>
                   )}
 
-                  <div className="space-y-2.5 pt-1">
-                    <motion.button
-                      type="button"
-                      whileHover={{ scale: 1.01 }}
-                      whileTap={{ scale: 0.985 }}
-                      transition={WORTHFUL_SPRING}
-                      onClick={() => {
-                        setMode('create');
-                        setErrorMsg('');
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-2 px-5 min-h-[46px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
-                    >
-                      <UserPlus className="w-4 h-4" />
-                      <span>Tambah Profil Baru</span>
-                    </motion.button>
-
-                    <button
-                      type="button"
-                      onClick={() => backupInputRef.current?.click()}
-                      className="w-full inline-flex items-center justify-center gap-2 px-4 min-h-[42px] text-xs font-bold rounded-full border border-black/[0.08] dark:border-white/[0.11] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Pulihkan Backup (.json)</span>
-                    </button>
-                  </div>
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.985 }}
+                    transition={WORTHFUL_SPRING}
+                    onClick={() => {
+                      setMode('create');
+                      setErrorMsg('');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-5 min-h-[40px] sm:min-h-[44px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 transition-colors cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Profil</span>
+                  </motion.button>
                 </motion.div>
               ) : (
                 <motion.div
                   key="create"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                  className="space-y-5"
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  className="space-y-3 sm:space-y-4"
                 >
-                  <div>
-                    <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
-                      Mulai Tanpa Login Google
-                    </p>
-                    <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-neutral-950 dark:text-white leading-tight text-balance">
-                      Buat Profil Baru
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-neutral-950 dark:text-white">
+                      Buat Profil
                     </h2>
-                    <p className="mt-1.5 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                      Siapkan ruang pencatatan pribadi yang tersimpan terpisah langsung di perangkat Anda.
-                    </p>
-                  </div>
-
-                  {/* Live profile badge preview */}
-                  <div className="flex items-center gap-3 p-3 rounded-[22px] bg-neutral-100/75 dark:bg-white/[0.04]">
-                    <motion.div
-                      key={color}
-                      initial={{ scale: 0.9 }}
-                      animate={{ scale: 1 }}
-                      transition={WORTHFUL_SPRING}
-                      className="w-10 h-10 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: color }}
-                    >
-                      {getInitials(name || 'A')}
-                    </motion.div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-neutral-950 dark:text-white truncate">
-                        {name.trim() || 'Nama Profil Anda'}
-                      </p>
-                      <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                        {newPin.trim() ? 'Akan dilindungi PIN' : 'Akses cepat tanpa PIN'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="auth-name-input"
-                        className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5"
+                    {profiles.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('list');
+                          setErrorMsg('');
+                        }}
+                        className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
                       >
-                        Nama Individu / Profil *
-                      </label>
+                        Kembali
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => backupInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Pulihkan</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-2.5 sm:space-y-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <motion.div
+                        key={color}
+                        initial={{ scale: 0.88 }}
+                        animate={{ scale: 1 }}
+                        transition={WORTHFUL_SPRING}
+                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full text-white text-xs font-extrabold flex items-center justify-center shrink-0"
+                        style={{ backgroundColor: color }}
+                      >
+                        {getInitials(name || 'A')}
+                      </motion.div>
                       <input
                         id="auth-name-input"
                         type="text"
                         required
                         maxLength={60}
+                        aria-label="Nama profil"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="cth. Helmi, Sinta, atau Pribadi"
-                        className="w-full px-4 py-3 text-sm bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
+                        placeholder="Nama profil"
+                        className="w-full px-3.5 py-2.5 sm:py-3 text-sm bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
-                      <div>
-                        <span className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-2">
-                          Warna Profil
-                        </span>
-                        <div className="flex flex-wrap items-center gap-2 py-0.5">
-                          {PROFILE_COLORS.map((c) => (
-                            <motion.button
-                              key={c}
-                              type="button"
-                              whileHover={{ scale: 1.12 }}
-                              whileTap={{ scale: 0.92 }}
-                              transition={WORTHFUL_SPRING}
-                              onClick={() => setColor(c)}
-                              aria-label={`Pilih warna ${c}`}
-                              aria-pressed={color === c}
-                              className={`w-7 h-7 rounded-full cursor-pointer transition-opacity ${
-                                color === c
-                                  ? 'ring-2 ring-offset-2 ring-neutral-950 dark:ring-white dark:ring-offset-[#121215]'
-                                  : 'opacity-80 hover:opacity-100'
-                              }`}
-                              style={{ backgroundColor: c }}
-                            />
-                          ))}
-                        </div>
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {PROFILE_COLORS.map((c) => (
+                          <motion.button
+                            key={c}
+                            type="button"
+                            whileTap={{ scale: 0.9 }}
+                            transition={WORTHFUL_SPRING}
+                            onClick={() => setColor(c)}
+                            aria-label={`Pilih warna ${c}`}
+                            aria-pressed={color === c}
+                            className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full cursor-pointer transition-opacity ${
+                              color === c
+                                ? 'ring-2 ring-offset-2 ring-neutral-950 dark:ring-white dark:ring-offset-[#121215]'
+                                : 'opacity-75 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
                       </div>
 
-                      <div>
-                        <label
-                          htmlFor="auth-newpin-input"
-                          className="block text-xs font-bold text-neutral-700 dark:text-neutral-200 mb-1.5"
-                        >
-                          PIN Keamanan (Opsional)
-                        </label>
-                        <input
-                          id="auth-newpin-input"
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={8}
-                          value={newPin}
-                          onChange={(e) => setNewPin(e.target.value)}
-                          placeholder="4–8 digit, opsional"
-                          className="w-full px-3.5 py-2.5 text-xs bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
-                        />
-                      </div>
+                      <input
+                        id="auth-newpin-input"
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={8}
+                        aria-label="PIN opsional"
+                        value={newPin}
+                        onChange={(e) => setNewPin(e.target.value)}
+                        placeholder="PIN (opsional)"
+                        className="w-28 sm:w-36 shrink-0 px-3 py-2 text-xs bg-neutral-100/85 dark:bg-white/[0.06] border border-transparent focus:border-black/15 dark:focus:border-white/20 rounded-2xl text-neutral-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-neutral-950/15 dark:focus:ring-white/20 transition-colors"
+                      />
                     </div>
 
                     {errorMsg && (
@@ -1582,41 +1621,28 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       </p>
                     )}
 
-                    <div className="flex items-center gap-2.5 pt-1">
-                      {profiles.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMode('list');
-                            setErrorMsg('');
-                          }}
-                          className="px-4 min-h-[46px] text-xs font-bold rounded-full border border-black/[0.08] dark:border-white/[0.12] text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
-                        >
-                          Kembali
-                        </button>
-                      )}
-
+                    <div className="flex items-center gap-2 pt-0.5">
                       <motion.button
                         type="submit"
                         disabled={busy}
-                        whileHover={{ scale: 1.01 }}
                         whileTap={{ scale: 0.985 }}
                         transition={WORTHFUL_SPRING}
-                        className="flex-1 inline-flex items-center justify-center gap-2 px-5 min-h-[46px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 disabled:opacity-60 transition-colors cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-5 min-h-[40px] sm:min-h-[44px] text-sm font-bold rounded-full bg-neutral-950 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-200 text-white dark:text-neutral-950 disabled:opacity-60 transition-colors cursor-pointer"
                       >
-                        <Plus className="w-4 h-4" />
-                        <span>{busy ? 'Menyiapkan…' : 'Masuk Dashboard'}</span>
+                        <span>{busy ? 'Menyiapkan…' : 'Masuk'}</span>
+                        <ArrowRight className="w-4 h-4" />
                       </motion.button>
+                      {profiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => backupInputRef.current?.click()}
+                          aria-label="Pulihkan backup JSON"
+                          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full inline-flex items-center justify-center border border-black/[0.08] dark:border-white/[0.12] text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0"
+                        >
+                          <Upload className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => backupInputRef.current?.click()}
-                      className="w-full inline-flex items-center justify-center gap-2 py-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>Pulihkan dari file backup (.json)</span>
-                    </button>
                   </form>
                 </motion.div>
               )}
@@ -1629,13 +1655,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               className="hidden"
               onChange={handleBackupUpload}
             />
-
-            <div className="pt-4 border-t border-black/[0.06] dark:border-white/[0.08] flex items-start gap-2.5 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-              <span>
-                Data setiap profil tersimpan terpisah di perangkat Anda dan dapat dicadangkan atau dipindah kapan saja lewat menu Profil.
-              </span>
-            </div>
           </motion.section>
         </div>
       </main>
